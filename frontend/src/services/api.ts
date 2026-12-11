@@ -1,0 +1,608 @@
+import { HealthResponse } from '../types/health'
+import {
+  CreateJobPayload,
+  EmploymentType,
+  ExperienceLevel,
+  JobProviderStatus,
+  JobRecord,
+  PaginatedJobsResponse,
+  WorkplaceType,
+} from '../types/job'
+import { JobMatchesResponse, ResumeRecord } from '../types/matching'
+import {
+  ApplicationRecord,
+  ApplicationsListResponse,
+  ApplicationSortField,
+  ApplicationStatus,
+  CreateApplicationPayload,
+  UpdateApplicationPayload,
+} from '../types/application'
+import {
+  AIProviderStatus,
+  CareerAnalyticsData,
+  CoverLetterRecord,
+  InterviewPrepSession,
+  NotificationsData,
+  SkillGapData,
+} from '../types/careerTools'
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+
+export interface AuthUserResponse {
+  id: string
+  full_name: string
+  email: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface JobQueryParams {
+  q?: string
+  location?: string
+  employment_type?: EmploymentType | ''
+  workplace_type?: WorkplaceType | ''
+  experience_level?: ExperienceLevel | ''
+  saved_only?: boolean
+  page?: number
+  page_size?: number
+}
+
+async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = await response.json()
+    if (typeof data?.detail === 'string') {
+      return data.detail
+    }
+    if (Array.isArray(data?.detail) && data.detail.length > 0 && typeof data.detail[0]?.msg === 'string') {
+      return data.detail[0].msg
+    }
+    if (Array.isArray(data?.error?.details) && data.error.details.length > 0) {
+      const first = data.error.details[0]
+      if (typeof first?.msg === 'string') {
+        return first.msg
+      }
+    }
+    if (typeof data?.error?.message === 'string') {
+      return data.error.message
+    }
+    if (typeof data?.message === 'string') {
+      return data.message
+    }
+  } catch {
+    // Ignore non-JSON error bodies
+  }
+  return fallback
+}
+
+function buildJobQueryString(params: JobQueryParams): string {
+  const search = new URLSearchParams()
+  if (params.q?.trim()) search.set('q', params.q.trim())
+  if (params.location?.trim()) search.set('location', params.location.trim())
+  if (params.employment_type) search.set('employment_type', params.employment_type)
+  if (params.workplace_type) search.set('workplace_type', params.workplace_type)
+  if (params.experience_level) search.set('experience_level', params.experience_level)
+  if (params.saved_only) search.set('saved_only', 'true')
+  if (params.page) search.set('page', String(params.page))
+  if (params.page_size) search.set('page_size', String(params.page_size))
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
+}
+
+export class ApiService {
+  /**
+   * Fetch backend system health check
+   */
+  static async checkHealth(): Promise<HealthResponse> {
+    const url = `${API_BASE_URL}/health`
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(`Health check request failed with HTTP status ${response.status}`)
+    }
+
+    return response.json()
+  }
+
+  static async register(
+    fullName: string,
+    email: string,
+    password: string
+  ): Promise<AuthUserResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        full_name: fullName,
+        email,
+        password,
+      }),
+    })
+
+    if (!response.ok) {
+      const message = await parseErrorMessage(response, 'Registration failed. Please try again.')
+      throw new Error(message)
+    }
+
+    return response.json()
+  }
+
+  static async login(email: string, password: string): Promise<AuthUserResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({ email, password }),
+    })
+
+    if (!response.ok) {
+      const message = await parseErrorMessage(response, 'Invalid email or password.')
+      throw new Error(message)
+    }
+
+    return response.json()
+  }
+
+  static async logout(): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      const message = await parseErrorMessage(response, 'Logout failed.')
+      throw new Error(message)
+    }
+  }
+
+  static async getCurrentUser(): Promise<AuthUserResponse | null> {
+    const response = await fetch(`${API_BASE_URL}/auth/me`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+    })
+
+    if (response.status === 401) {
+      return null
+    }
+
+    if (!response.ok) {
+      const message = await parseErrorMessage(response, 'Failed to verify session.')
+      throw new Error(message)
+    }
+
+    return response.json()
+  }
+
+  static async getJobs(params: JobQueryParams = {}): Promise<PaginatedJobsResponse> {
+    const qs = buildJobQueryString(params)
+    const response = await fetch(`${API_BASE_URL}/jobs${qs}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load job listings.'))
+    }
+    return response.json()
+  }
+
+  static async getSavedJobs(params: JobQueryParams = {}): Promise<PaginatedJobsResponse> {
+    const qs = buildJobQueryString(params)
+    const response = await fetch(`${API_BASE_URL}/jobs/saved${qs}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load saved jobs.'))
+    }
+    return response.json()
+  }
+
+  static async getJobDetail(jobId: string): Promise<JobRecord> {
+    const response = await fetch(`${API_BASE_URL}/jobs/${jobId}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load job details.'))
+    }
+    return response.json()
+  }
+
+  static async createJob(payload: CreateJobPayload): Promise<JobRecord> {
+    const response = await fetch(`${API_BASE_URL}/jobs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to create job listing.'))
+    }
+    return response.json()
+  }
+
+  static async saveJob(jobId: string): Promise<{ job_id: string; is_saved: boolean }> {
+    const response = await fetch(`${API_BASE_URL}/jobs/${jobId}/save`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to save job.'))
+    }
+    return response.json()
+  }
+
+  static async unsaveJob(jobId: string): Promise<{ job_id: string; is_saved: boolean }> {
+    const response = await fetch(`${API_BASE_URL}/jobs/${jobId}/save`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to remove saved job.'))
+    }
+    return response.json()
+  }
+
+  static async getJobProviders(): Promise<JobProviderStatus[]> {
+    const response = await fetch(`${API_BASE_URL}/jobs/providers`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      return []
+    }
+    return response.json()
+  }
+
+  static async uploadResume(file: File): Promise<ResumeRecord> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response = await fetch(`${API_BASE_URL}/matching/resume`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to upload and parse resume.'))
+    }
+    return response.json()
+  }
+
+  static async updateResumeSkills(
+    skills: string[],
+    experienceYears?: number | null
+  ): Promise<ResumeRecord> {
+    const response = await fetch(`${API_BASE_URL}/matching/resume/skills`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        skills,
+        experience_years: experienceYears ?? null,
+      }),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to update skills.'))
+    }
+    return response.json()
+  }
+
+  static async getMatchedJobs(params: {
+    min_score?: number
+    experience_level?: ExperienceLevel | ''
+  } = {}): Promise<JobMatchesResponse> {
+    const search = new URLSearchParams()
+    if (params.min_score && params.min_score > 0) {
+      search.set('min_score', String(params.min_score))
+    }
+    if (params.experience_level) {
+      search.set('experience_level', params.experience_level)
+    }
+    const qs = search.toString() ? `?${search.toString()}` : ''
+    const response = await fetch(`${API_BASE_URL}/matching/jobs${qs}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load AI job matches.'))
+    }
+    return response.json()
+  }
+
+  static async getApplications(params: {
+    q?: string
+    status?: ApplicationStatus | ''
+    sort_by?: ApplicationSortField
+    sort_order?: 'asc' | 'desc'
+  } = {}): Promise<ApplicationsListResponse> {
+    const search = new URLSearchParams()
+    if (params.q?.trim()) search.set('q', params.q.trim())
+    if (params.status) search.set('status', params.status)
+    if (params.sort_by) search.set('sort_by', params.sort_by)
+    if (params.sort_order) search.set('sort_order', params.sort_order)
+    const qs = search.toString() ? `?${search.toString()}` : ''
+
+    const response = await fetch(`${API_BASE_URL}/applications${qs}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load applications.'))
+    }
+    return response.json()
+  }
+
+  static async createApplication(
+    payload: CreateApplicationPayload
+  ): Promise<ApplicationRecord> {
+    const response = await fetch(`${API_BASE_URL}/applications`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to create application.'))
+    }
+    return response.json()
+  }
+
+  static async updateApplication(
+    applicationId: string,
+    payload: UpdateApplicationPayload
+  ): Promise<ApplicationRecord> {
+    const response = await fetch(`${API_BASE_URL}/applications/${applicationId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to update application.'))
+    }
+    return response.json()
+  }
+
+  static async updateApplicationStatus(
+    applicationId: string,
+    status: ApplicationStatus
+  ): Promise<ApplicationRecord> {
+    const response = await fetch(`${API_BASE_URL}/applications/${applicationId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({ status }),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to update status.'))
+    }
+    return response.json()
+  }
+
+  static async deleteApplication(applicationId: string): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/applications/${applicationId}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to delete application.'))
+    }
+  }
+
+  static async getAIStatus(): Promise<AIProviderStatus> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/ai-status`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to check AI provider status.'))
+    }
+    return response.json()
+  }
+
+  static async listCoverLetters(): Promise<CoverLetterRecord[]> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/cover-letters`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load cover letters.'))
+    }
+    return response.json()
+  }
+
+  static async generateCoverLetter(jobId: string): Promise<CoverLetterRecord> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/cover-letters/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ job_id: jobId }),
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to generate cover letter.'))
+    }
+    return response.json()
+  }
+
+  static async updateCoverLetter(id: string, content: string): Promise<CoverLetterRecord> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/cover-letters/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ content }),
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to update cover letter.'))
+    }
+    return response.json()
+  }
+
+  static async deleteCoverLetter(id: string): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/cover-letters/${id}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to delete cover letter.'))
+    }
+  }
+
+  static async listInterviewSessions(): Promise<InterviewPrepSession[]> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/interviews`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load interview sessions.'))
+    }
+    return response.json()
+  }
+
+  static async generateInterviewSession(jobId: string): Promise<InterviewPrepSession> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/interviews/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ job_id: jobId }),
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to generate interview prep.'))
+    }
+    return response.json()
+  }
+
+  static async deleteInterviewSession(id: string): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/interviews/${id}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to delete interview session.'))
+    }
+  }
+
+  static async getCareerAnalytics(): Promise<CareerAnalyticsData> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/analytics`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load career analytics.'))
+    }
+    return response.json()
+  }
+
+  static async getSkillGaps(): Promise<SkillGapData> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/skill-gaps`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load skill gap analysis.'))
+    }
+    return response.json()
+  }
+
+  static async getNotifications(): Promise<NotificationsData> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/notifications`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load notifications.'))
+    }
+    return response.json()
+  }
+
+  static async markNotificationRead(key: string): Promise<void> {
+    const response = await fetch(
+      `${API_BASE_URL}/career-tools/notifications/${encodeURIComponent(key)}/read`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+      }
+    )
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to mark notification read.'))
+    }
+  }
+
+  static async markAllNotificationsRead(): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/career-tools/notifications/read-all`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to mark notifications read.'))
+    }
+  }
+}

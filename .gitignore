@@ -1,0 +1,98 @@
+# ==============================================================================
+# Nexora AI - Git Ignore Configuration
+# ==============================================================================
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment Configuration & Secrets (Never commit credentials)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.cert
+
+# Python & Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/build/
+backend/develop-eggs/
+backend/dist/
+backend/downloads/
+backend/eggs/
+backend/.eggs/
+backend/lib/
+backend/lib64/
+backend/parts/
+backend/sdist/
+backend/var/
+backend/wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Python Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+backend/.venv/
+backend/venv/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+
+# Node & Frontend
+frontend/node_modules/
+node_modules/
+frontend/dist/
+frontend/build/
+dist/
+build/
+.eslintcache
+.vite/
+frontend/.vite/
+
+# NPM / Package Manager Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# IDEs & Editors
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# Local Logs & Run Artifacts
+logs/
+*.log
+
+# Additional security
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local databases and user uploads
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+backend/uploads/
+*.tsbuildinfo

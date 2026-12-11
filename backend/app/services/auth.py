@@ -1,0 +1,41 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.app.auth.security import hash_password, verify_password
+from backend.app.models.user import User
+from backend.app.schemas.user import UserRegister
+
+
+def get_user_by_email(db: Session, email: str) -> User | None:
+    """Fetch a user by normalized email address."""
+    normalized = email.strip().lower()
+    return db.scalar(select(User).where(User.email == normalized))
+
+
+def get_user_by_id(db: Session, user_id: str) -> User | None:
+    """Fetch a user by primary key ID."""
+    return db.scalar(select(User).where(User.id == user_id))
+
+
+def create_user(db: Session, payload: UserRegister) -> User:
+    """Create a new user with a securely hashed password."""
+    user = User(
+        full_name=payload.full_name,
+        email=payload.email,
+        hashed_password=hash_password(payload.password),
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def authenticate_user(db: Session, email: str, password: str) -> User | None:
+    """Verify email and password; return the User if valid and active."""
+    user = get_user_by_email(db, email)
+    if not user or not user.is_active:
+        return None
+    if not verify_password(password, user.hashed_password):
+        return None
+    return user
