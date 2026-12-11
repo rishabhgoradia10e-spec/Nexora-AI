@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Compass, Mail, Lock, ArrowRight } from 'lucide-react'
+import { Mail, Lock, ArrowRight } from 'lucide-react'
+import { NexoraLogo } from '../../components/common/NexoraLogo'
 import { Button } from '../../components/common/Button'
 import { Input } from '../../components/common/Input'
 import { useAuth } from '../../context/AuthContext'
@@ -55,8 +56,8 @@ export const LoginPage: React.FC = () => {
       {/* Brand Header */}
       <div className="mb-8 text-center relative z-10">
         <Link to="/" className="inline-flex items-center space-x-3 group">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-500 to-sky-400 flex items-center justify-center shadow-glow-cyan-sm group-hover:shadow-glow-cyan transition-shadow">
-            <Compass className="w-7 h-7 text-slate-950 font-bold" />
+          <div className="w-11 h-11 rounded-xl bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1.5 shadow-glow-cyan-sm group-hover:shadow-glow-cyan transition-shadow">
+            <NexoraLogo className="w-full h-full" />
           </div>
           <span className="text-2xl font-bold tracking-tight text-white">
             Nexora <span className="text-cyan-400">AI</span>

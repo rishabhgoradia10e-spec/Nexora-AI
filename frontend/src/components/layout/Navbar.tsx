@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Compass, Menu, X, ArrowRight, Sparkles } from 'lucide-react'
+import { Menu, X, ArrowRight, Sparkles } from 'lucide-react'
+import { NexoraLogo } from '../common/NexoraLogo'
 import { HealthIndicator } from '../common/HealthIndicator'
 import { Button } from '../common/Button'
 import { useAuth } from '../../context/AuthContext'
@@ -14,8 +15,8 @@ export const Navbar: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {/* Brand Logo */}
         <Link to="/" className="flex items-center space-x-3 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-sky-400 flex items-center justify-center shadow-glow-cyan-sm group-hover:shadow-glow-cyan transition-shadow">
-            <Compass className="w-6 h-6 text-slate-950 font-bold" />
+          <div className="w-10 h-10 rounded-xl bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1.5 shadow-glow-cyan-sm group-hover:shadow-glow-cyan transition-shadow">
+            <NexoraLogo className="w-full h-full" />
           </div>
           <div className="flex flex-col">
             <div className="flex items-center space-x-1.5">

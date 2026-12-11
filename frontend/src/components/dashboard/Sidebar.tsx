@@ -1,7 +1,6 @@
 import React from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  Compass,
   LayoutDashboard,
   FileText,
   Search,
@@ -14,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
+import { NexoraLogo } from '../common/NexoraLogo'
 import { useAuth } from '../../context/AuthContext'
 
 export interface SidebarProps {
@@ -105,8 +105,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => setMobileOpen(false)}
             className="flex items-center space-x-3 overflow-hidden group"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-sky-400 flex items-center justify-center shrink-0">
-              <Compass className="w-5 h-5 text-slate-950 font-bold" />
+            <div className="w-9 h-9 rounded-xl bg-[#070B14] border border-[#1E2D4A] flex items-center justify-center p-1.5 shrink-0">
+              <NexoraLogo className="w-full h-full" />
             </div>
             {!collapsed && (
               <span className="text-base font-bold text-white tracking-tight truncate">

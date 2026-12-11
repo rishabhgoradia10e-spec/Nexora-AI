@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { Compass, Github, Twitter, Linkedin } from 'lucide-react'
+import { Github, Twitter, Linkedin } from 'lucide-react'
+import { NexoraLogo } from '../common/NexoraLogo'
 
 export const Footer: React.FC = () => {
   return (
@@ -10,8 +11,8 @@ export const Footer: React.FC = () => {
           {/* Brand Info */}
           <div className="space-y-4 md:col-span-1">
             <Link to="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500 to-sky-400 flex items-center justify-center">
-                <Compass className="w-5 h-5 text-slate-950 font-bold" />
+              <div className="w-8 h-8 rounded-lg bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1">
+                <NexoraLogo className="w-full h-full" />
               </div>
               <span className="text-base font-bold text-white">Nexora <span className="text-cyan-400">AI</span></span>
             </Link>

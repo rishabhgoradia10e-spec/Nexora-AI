@@ -1,13 +1,14 @@
 import React from 'react'
-import { Compass, ShieldCheck, Terminal } from 'lucide-react'
+import { ShieldCheck, Terminal } from 'lucide-react'
+import { NexoraLogo } from './common/NexoraLogo'
 
 export const Navbar: React.FC = () => {
   return (
     <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <Compass className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1.5 shadow-lg">
+            <NexoraLogo className="w-full h-full" />
           </div>
           <div>
             <span className="text-xl font-bold tracking-tight text-white">Nexora <span className="text-indigo-400">AI</span></span>
