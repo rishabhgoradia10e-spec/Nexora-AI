@@ -62,7 +62,7 @@ export const HealthStatusBadge: React.FC = () => {
               </div>
               <div>
                 <span className="text-sm font-semibold text-slate-200">FastAPI Backend</span>
-                <span className="block text-xs text-slate-500">Port 8000 &bull; Python</span>
+                <span className="block text-xs text-slate-500">Render Cloud &bull; Python</span>
               </div>
             </div>
 

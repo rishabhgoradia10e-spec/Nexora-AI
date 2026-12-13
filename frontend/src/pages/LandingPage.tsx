@@ -161,7 +161,7 @@ export const LandingPage: React.FC = () => {
                   <Badge variant="cyan" size="sm" dot>Phase 1 & 2 Integrated</Badge>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">
-                  Connected to Python + FastAPI backend at <code className="text-cyan-300 font-mono">http://localhost:8000/api/v1/health</code>
+                  Connected to Python + FastAPI backend at <code className="text-cyan-300 font-mono">https://nexora-ai-hhdg.onrender.com/api/v1/health</code>
                 </p>
               </div>
             </div>

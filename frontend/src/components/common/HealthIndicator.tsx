@@ -83,7 +83,7 @@ export const HealthIndicator: React.FC<HealthIndicatorProps> = ({ compact = true
               <div className="flex justify-between">
                 <span className="text-slate-400">FastAPI Backend:</span>
                 <span className={error ? 'text-rose-400' : 'text-emerald-400'}>
-                  {error ? 'Unreachable' : 'Running (Port 8000)'}
+                  {error ? 'Unreachable' : 'Running (Render Cloud)'}
                 </span>
               </div>
 
@@ -151,7 +151,7 @@ export const HealthIndicator: React.FC<HealthIndicatorProps> = ({ compact = true
             )}
           </div>
           <span className="text-xs text-slate-400 font-mono">
-            {health?.database?.message || (error ? 'Unable to connect to backend on port 8000' : 'Operational')}
+            {health?.database?.message || (error ? 'Unable to connect to Nexora backend' : 'Operational')}
           </span>
         </div>
       </div>
