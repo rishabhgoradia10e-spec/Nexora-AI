@@ -60,8 +60,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [])
 
   const login = async (email: string, password: string): Promise<void> => {
-    const authUser = await ApiService.login(email, password)
-    setUser(mapAuthUserToProfile(authUser))
+    await ApiService.login(email, password)
+    const verifiedUser = await ApiService.getCurrentUser()
+    if (!verifiedUser) {
+      throw new Error(
+        'Authentication cookie was not preserved by your browser. Please ensure third-party cookies are enabled for this site.'
+      )
+    }
+    setUser(mapAuthUserToProfile(verifiedUser))
   }
 
   const register = async (
@@ -71,7 +77,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     targetRole?: string
   ): Promise<void> => {
     const authUser = await ApiService.register(fullName, email, password)
-    setUser(mapAuthUserToProfile(authUser, targetRole))
+    const verifiedUser = await ApiService.getCurrentUser()
+    setUser(mapAuthUserToProfile(verifiedUser || authUser, targetRole))
   }
 
   const logout = async (): Promise<void> => {

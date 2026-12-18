@@ -18,7 +18,7 @@ def _unique_email(tag: str = "jobtest") -> str:
 
 
 def _register_client(email: str, name: str = "Job Tester") -> TestClient:
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
     resp = client.post(
         f"{AUTH_PREFIX}/register",
         json={"full_name": name, "email": email, "password": "StrongPassword123!"},
@@ -42,7 +42,7 @@ def cleanup_test_records():
 
 
 def test_jobs_require_authentication():
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         assert client.get(JOBS_PREFIX).status_code == 401
         assert client.get(f"{JOBS_PREFIX}/saved").status_code == 401
         assert client.get(f"{JOBS_PREFIX}/providers").status_code == 401

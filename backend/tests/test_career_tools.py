@@ -33,7 +33,7 @@ def _unique_email(tag: str = "tools") -> str:
 
 
 def _register_client(email: str, name: str = "Tools Tester") -> TestClient:
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
     resp = client.post(
         f"{AUTH_PREFIX}/register",
         json={"full_name": name, "email": email, "password": "StrongPassword123!"},
@@ -102,7 +102,7 @@ def cleanup_test_records():
 
 
 def test_career_tools_require_authentication():
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         assert client.get(f"{TOOLS_PREFIX}/ai-status").status_code == 401
         assert client.get(f"{TOOLS_PREFIX}/analytics").status_code == 401
         assert client.get(f"{TOOLS_PREFIX}/skill-gaps").status_code == 401

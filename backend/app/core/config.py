@@ -22,23 +22,40 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "dev_insecure_secret_key_change_in_production"
     ALLOWED_HOSTS: List[str] = ["*"]
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: List[str] = [
+        "https://careerpilot-ai-alpha-ashen.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        origins: List[str] = []
         if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+            origins = [i.strip() for i in v.split(",") if i.strip()]
         elif isinstance(v, str):
             try:
                 parsed = json.loads(v)
                 if isinstance(parsed, list):
-                    return parsed
+                    origins = [str(i).strip() for i in parsed if str(i).strip()]
             except Exception:
-                pass
+                origins = []
         elif isinstance(v, list):
-            return v
-        return ["http://localhost:5173", "http://127.0.0.1:5173"]
+            origins = [str(i).strip() for i in v if str(i).strip()]
+
+        # Never allow wildcard '*' when allow_credentials=True
+        origins = [o for o in origins if o != "*"]
+        required_prod = "https://careerpilot-ai-alpha-ashen.vercel.app"
+        if not origins:
+            return [
+                required_prod,
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ]
+        if required_prod not in origins:
+            origins.append(required_prod)
+        return origins
 
     # Database
     DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/careerpilot_ai"

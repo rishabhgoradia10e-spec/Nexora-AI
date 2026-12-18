@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import ACCESS_COOKIE_NAME, get_current_user
 from backend.app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token
-from backend.app.core.config import settings
 from backend.app.database.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.user import UserLogin, UserRegister, UserResponse
@@ -11,27 +10,25 @@ from backend.app.services.auth import authenticate_user, create_user, get_user_b
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+AUTH_COOKIE_SETTINGS = {
+    "key": ACCESS_COOKIE_NAME,
+    "httponly": True,
+    "secure": True,
+    "samesite": "none",
+    "path": "/",
+}
+
 
 def _set_auth_cookie(response: Response, token: str) -> None:
     response.set_cookie(
-        key=ACCESS_COOKIE_NAME,
         value=token,
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
+        **AUTH_COOKIE_SETTINGS,
     )
 
 
 def _clear_auth_cookie(response: Response) -> None:
-    response.delete_cookie(
-        key=ACCESS_COOKIE_NAME,
-        path="/",
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
-    )
+    response.delete_cookie(**AUTH_COOKIE_SETTINGS)
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

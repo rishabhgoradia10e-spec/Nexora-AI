@@ -32,7 +32,7 @@ def test_register_creates_user_and_hashes_password(cleanup_test_users):
     cleanup_test_users.append(email)
     plain_password = "StrongPassword123!"
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         resp = client.post(
             f"{API_PREFIX}/register",
             json={"full_name": "Test Candidate", "email": email, "password": plain_password},
@@ -60,7 +60,7 @@ def test_duplicate_email_rejected(cleanup_test_users):
     cleanup_test_users.append(email)
     payload = {"full_name": "Dup User", "email": email, "password": "Password123!"}
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         first = client.post(f"{API_PREFIX}/register", json=payload)
         assert first.status_code == 201
 
@@ -76,14 +76,14 @@ def test_login_success_and_invalid_credentials(cleanup_test_users):
     cleanup_test_users.append(email)
     password = "ValidPassword123!"
 
-    with TestClient(app) as reg_client:
+    with TestClient(app, base_url="https://testserver") as reg_client:
         reg = reg_client.post(
             f"{API_PREFIX}/register",
             json={"full_name": "Login Tester", "email": email, "password": password},
         )
         assert reg.status_code == 201
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         bad_pw = client.post(
             f"{API_PREFIX}/login",
             json={"email": email, "password": "WrongPassword999!"},
@@ -113,11 +113,11 @@ def test_session_persistence_and_protected_endpoint(cleanup_test_users):
     cleanup_test_users.append(email)
     password = "PersistPassword123!"
 
-    with TestClient(app) as unauth_client:
+    with TestClient(app, base_url="https://testserver") as unauth_client:
         unauth_resp = unauth_client.get(f"{API_PREFIX}/me")
         assert unauth_resp.status_code == 401
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         reg = client.post(
             f"{API_PREFIX}/register",
             json={"full_name": "Persist User", "email": email, "password": password},
@@ -127,7 +127,7 @@ def test_session_persistence_and_protected_endpoint(cleanup_test_users):
         assert cookie_val
 
     # Simulate a fresh browser request / reload carrying only the HttpOnly cookie
-    with TestClient(app, cookies={"access_token": cookie_val}) as refreshed_client:
+    with TestClient(app, base_url="https://testserver", cookies={"access_token": cookie_val}) as refreshed_client:
         me_resp = refreshed_client.get(f"{API_PREFIX}/me")
         assert me_resp.status_code == 200
         assert me_resp.json()["email"] == email
@@ -139,7 +139,7 @@ def test_logout_invalidates_session(cleanup_test_users):
     cleanup_test_users.append(email)
     password = "LogoutPassword123!"
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         reg = client.post(
             f"{API_PREFIX}/register",
             json={"full_name": "Logout User", "email": email, "password": password},
@@ -150,6 +150,64 @@ def test_logout_invalidates_session(cleanup_test_users):
 
         logout_resp = client.post(f"{API_PREFIX}/logout")
         assert logout_resp.status_code == 200
+        logout_cookie = logout_resp.headers.get("set-cookie", "").lower()
+        assert "httponly" in logout_cookie
+        assert "secure" in logout_cookie
+        assert "samesite=none" in logout_cookie
+        assert "path=/" in logout_cookie
 
         after_logout = client.get(f"{API_PREFIX}/me")
         assert after_logout.status_code == 401
+
+
+def test_cross_origin_cookie_attributes_cors_and_me_after_login(cleanup_test_users):
+    email = _unique_email()
+    cleanup_test_users.append(email)
+    password = "ProdAuthPassword123!"
+    prod_origin = "https://careerpilot-ai-alpha-ashen.vercel.app"
+
+    assert prod_origin in settings.CORS_ORIGINS
+    assert "*" not in settings.CORS_ORIGINS
+
+    with TestClient(app, base_url="https://testserver") as client:
+        # Preflight CORS check for production Vercel origin
+        preflight = client.options(
+            f"{API_PREFIX}/login",
+            headers={
+                "Origin": prod_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == prod_origin
+        assert preflight.headers.get("access-control-allow-credentials") == "true"
+
+        reg = client.post(
+            f"{API_PREFIX}/register",
+            headers={"Origin": prod_origin},
+            json={"full_name": "Prod User", "email": email, "password": password},
+        )
+        assert reg.status_code == 201
+        client.cookies.clear()
+
+        login_resp = client.post(
+            f"{API_PREFIX}/login",
+            headers={"Origin": prod_origin},
+            json={"email": email, "password": password},
+        )
+        assert login_resp.status_code == 200
+        assert login_resp.headers.get("access-control-allow-origin") == prod_origin
+        assert login_resp.headers.get("access-control-allow-credentials") == "true"
+
+        set_cookie = login_resp.headers.get("set-cookie", "").lower()
+        assert "httponly" in set_cookie
+        assert "secure" in set_cookie
+        assert "samesite=none" in set_cookie
+        assert "path=/" in set_cookie
+
+        me_resp = client.get(f"{API_PREFIX}/me", headers={"Origin": prod_origin})
+        assert me_resp.status_code == 200
+        assert me_resp.json()["email"] == email
+        assert me_resp.headers.get("access-control-allow-origin") == prod_origin
+        assert me_resp.headers.get("access-control-allow-credentials") == "true"
