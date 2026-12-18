@@ -45,10 +45,14 @@ def get_user_resume(db: Session, user_id: str) -> Resume | None:
 
 
 def save_uploaded_resume(
-    db: Session, user_id: str, filename: str, content: bytes
+    db: Session,
+    user_id: str,
+    filename: str,
+    content: bytes,
+    content_type: Optional[str] = None,
 ) -> Resume:
-    """Parse PDF/DOCX, extract skills & experience, persist Resume, and recompute matches."""
-    text, file_type = extract_text_from_upload(filename, content)
+    """Parse PDF/DOCX/TXT, extract skills & experience, persist Resume + file bytes, and recompute matches."""
+    text, file_type = extract_text_from_upload(filename, content, content_type=content_type)
     skills = extract_skills_from_text(text)
     years, level = extract_experience_profile(text)
 
@@ -57,6 +61,7 @@ def save_uploaded_resume(
         resume.file_name = filename
         resume.file_type = file_type
         resume.file_size = len(content)
+        resume.file_content = content
         resume.extracted_text = text
         resume.extracted_skills = skills
         resume.custom_skills = list(skills)
@@ -68,6 +73,7 @@ def save_uploaded_resume(
             file_name=filename,
             file_type=file_type,
             file_size=len(content),
+            file_content=content,
             extracted_text=text,
             extracted_skills=skills,
             custom_skills=list(skills),

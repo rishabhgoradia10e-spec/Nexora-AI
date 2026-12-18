@@ -111,7 +111,7 @@ def test_upload_validation_pdf_and_docx(cleanup_test_records):
         # Unsupported file extension
         bad_ext = client.post(
             f"{MATCH_PREFIX}/resume",
-            files={"file": ("resume.txt", b"Python FastAPI PostgreSQL 5 years experience", "text/plain")},
+            files={"file": ("resume.png", b"PNG image bytes", "image/png")},
         )
         assert bad_ext.status_code == 400
 

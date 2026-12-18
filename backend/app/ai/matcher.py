@@ -6,7 +6,16 @@ from typing import Iterable, Optional
 from docx import Document
 from pypdf import PdfReader
 
-MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_RESUME_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+ALLOWED_MIME_BY_TYPE: dict[str, set[str]] = {
+    "pdf": {"application/pdf", "application/x-pdf", "application/octet-stream"},
+    "docx": {
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/octet-stream",
+    },
+    "txt": {"text/plain", "application/octet-stream"},
+}
 
 # Canonical skill -> list of regex aliases (case-insensitive, word-boundary safe)
 SKILL_TAXONOMY: dict[str, list[str]] = {
@@ -104,8 +113,10 @@ def canonicalize_skill(raw: str) -> str:
     return _ALIAS_TO_CANONICAL.get(cleaned.lower(), cleaned)
 
 
-def extract_text_from_upload(filename: str, content: bytes) -> tuple[str, str]:
-    """Validate file size/type and extract plain text from PDF or DOCX bytes."""
+def extract_text_from_upload(
+    filename: str, content: bytes, content_type: Optional[str] = None
+) -> tuple[str, str]:
+    """Validate file size, extension, MIME type and extract plain text from PDF, DOCX, or TXT."""
     if not filename:
         raise ValueError("Missing filename.")
     lower = filename.lower()
@@ -113,20 +124,29 @@ def extract_text_from_upload(filename: str, content: bytes) -> tuple[str, str]:
         file_type = "pdf"
     elif lower.endswith(".docx"):
         file_type = "docx"
+    elif lower.endswith(".txt"):
+        file_type = "txt"
     else:
-        raise ValueError("Unsupported file format. Please upload a PDF or DOCX resume.")
+        raise ValueError("Unsupported file format. Please upload a PDF, DOCX, or TXT resume.")
+
+    if content_type:
+        mime_clean = content_type.split(";")[0].strip().lower()
+        if mime_clean and mime_clean not in ALLOWED_MIME_BY_TYPE[file_type]:
+            raise ValueError(
+                f"Invalid MIME type '{mime_clean}' for {file_type.upper()} file."
+            )
 
     if len(content) == 0:
         raise ValueError("Uploaded file is empty.")
     if len(content) > MAX_RESUME_SIZE_BYTES:
-        raise ValueError("Resume file exceeds the 5 MB size limit.")
+        raise ValueError("Resume file exceeds the 10 MB size limit.")
 
     try:
         if file_type == "pdf":
             reader = PdfReader(BytesIO(content))
             pages = [page.extract_text() or "" for page in reader.pages]
             text = "\n".join(pages)
-        else:
+        elif file_type == "docx":
             doc = Document(BytesIO(content))
             parts = [p.text for p in doc.paragraphs if p.text.strip()]
             for table in doc.tables:
@@ -135,6 +155,11 @@ def extract_text_from_upload(filename: str, content: bytes) -> tuple[str, str]:
                         if cell.text.strip():
                             parts.append(cell.text.strip())
             text = "\n".join(parts)
+        else:
+            try:
+                text = content.decode("utf-8")
+            except UnicodeDecodeError:
+                text = content.decode("latin-1")
     except Exception as exc:
         raise ValueError(f"Could not read {file_type.upper()} file: {exc}") from exc
 

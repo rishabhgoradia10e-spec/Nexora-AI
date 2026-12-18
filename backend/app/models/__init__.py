@@ -8,7 +8,7 @@ from backend.app.models.career_tools import (
     NotificationRead,
 )
 from backend.app.models.job import Job, SavedJob
-from backend.app.models.resume import JobMatchResult, Resume
+from backend.app.models.resume import JobMatchResult, Resume, ResumeAnalysis
 from backend.app.models.user import User
 
 __all__ = [
@@ -19,6 +19,7 @@ __all__ = [
     "Job",
     "SavedJob",
     "Resume",
+    "ResumeAnalysis",
     "JobMatchResult",
     "Application",
     "CoverLetter",

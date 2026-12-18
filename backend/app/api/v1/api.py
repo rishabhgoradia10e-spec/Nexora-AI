@@ -6,6 +6,7 @@ from backend.app.api.v1.endpoints import (
     health,
     jobs,
     matching,
+    resume_analyzer,
 )
 
 api_router = APIRouter()
@@ -17,3 +18,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(matching.router)
 api_router.include_router(applications.router)
 api_router.include_router(career_tools.router)
+api_router.include_router(resume_analyzer.router)

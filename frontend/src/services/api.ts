@@ -25,6 +25,7 @@ import {
   NotificationsData,
   SkillGapData,
 } from '../types/careerTools'
+import { ResumeAnalysisData } from '../types/resumeAnalyzer'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
@@ -604,5 +605,87 @@ export class ApiService {
     if (!response.ok) {
       throw new Error(await parseErrorMessage(response, 'Failed to mark notifications read.'))
     }
+  }
+
+  static uploadResumeForAnalysis(
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<ResumeAnalysisData> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${API_BASE_URL}/resume-analyzer/upload`)
+      xhr.withCredentials = true
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+        }
+      }
+
+      xhr.onload = () => {
+        try {
+          const parsed = JSON.parse(xhr.responseText || '{}')
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(parsed as ResumeAnalysisData)
+            return
+          }
+          const detail =
+            typeof parsed?.detail === 'string'
+              ? parsed.detail
+              : typeof parsed?.error?.message === 'string'
+              ? parsed.error.message
+              : 'Failed to upload and analyze resume.'
+          reject(new Error(detail))
+        } catch {
+          reject(new Error(`Upload failed with HTTP status ${xhr.status}.`))
+        }
+      }
+
+      xhr.onerror = () => {
+        reject(new Error('Network error while uploading resume.'))
+      }
+
+      const formData = new FormData()
+      formData.append('file', file)
+      xhr.send(formData)
+    })
+  }
+
+  static async getCurrentResumeAnalysis(): Promise<ResumeAnalysisData | null> {
+    const response = await fetch(`${API_BASE_URL}/resume-analyzer/current`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (response.status === 404) {
+      return null
+    }
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load resume analysis.'))
+    }
+    return response.json()
+  }
+
+  static async reanalyzeResume(): Promise<ResumeAnalysisData> {
+    const response = await fetch(`${API_BASE_URL}/resume-analyzer/reanalyze`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to re-run resume analysis.'))
+    }
+    return response.json()
+  }
+
+  static async exportAtsPdf(): Promise<Blob> {
+    const response = await fetch(`${API_BASE_URL}/resume-analyzer/export-pdf`, {
+      method: 'GET',
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to export ATS PDF report.'))
+    }
+    return response.blob()
   }
 }
