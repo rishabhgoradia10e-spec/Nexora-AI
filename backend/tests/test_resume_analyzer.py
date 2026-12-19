@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
+from backend.app.ai.matcher import extract_skills_from_text
+from backend.app.ai.resume_analyzer import analyze_resume_ats
 from backend.app.core.config import settings
 from backend.app.database.session import SessionLocal
 from backend.app.main import app
@@ -225,3 +227,69 @@ def test_full_upload_parse_analyze_persist_reanalyze_export_and_isolation(cleanu
         assert client_b.get(f"{ANALYZER_PREFIX}/current").status_code == 404
         assert client_b.post(f"{ANALYZER_PREFIX}/reanalyze").status_code == 404
         assert client_b.get(f"{ANALYZER_PREFIX}/export-pdf").status_code == 404
+
+
+def test_ats_100_achievable_determinism_and_edge_cases():
+    perfect_resume = (
+        "Alex Rivera | alex@example.com\n"
+        "Summary\n"
+        "Senior platform engineer building scalable cloud APIs, distributed data pipelines, and developer tooling for enterprise teams.\n"
+        "Experience\n"
+        "- Engineered Python and FastAPI microservices reducing latency by 45% across 250k users.\n"
+        "- Architected PostgreSQL and Redis caching layers saving $120k annually in compute.\n"
+        "- Automated CI/CD pipelines with Docker and Kubernetes cutting deploy time by 60%.\n"
+        "- Leading cross-functional teams to deliver TypeScript and React dashboards on schedule.\n"
+        "- Managing cloud infrastructure on AWS and Terraform with 99.9% uptime SLA.\n"
+        "- Streamlined SQLAlchemy queries improving throughput by 3x for enterprise clients.\n"
+        "Skills\n"
+        "Python, FastAPI, PostgreSQL, Redis, Docker, Kubernetes, TypeScript, React, AWS, Terraform, SQLAlchemy, CI/CD\n"
+        "Projects\n"
+        "- Built an open-source distributed task scheduler supporting 50k+ daily jobs with automated retries.\n"
+        "- Designed a real-time observability collector processing 10k+ events per second.\n"
+        "Education\n"
+        "B.S. in Computer Science, State University (Graduated with Honors, Dean's List, 2018-2022)\n"
+        "Coursework: Distributed Systems, Algorithms, Database Internals, Cloud Computing\n"
+    )
+    skills = extract_skills_from_text(perfect_resume)
+    first = analyze_resume_ats(perfect_resume, skills)
+    second = analyze_resume_ats(perfect_resume, skills)
+
+    # Deterministic
+    assert first == second
+    # 100/100 achievable & weighted math exact
+    assert first.keyword_score == 100
+    assert first.impact_score == 100
+    assert first.structure_score == 100
+    assert first.readability_score == 100
+    assert first.overall_score == 100
+
+    # Prose mentioning section words & decades ("1990s", "2020s") should not falsely trigger sections or metrics
+    prose_only = (
+        "I have a strong profile and love talking about my university days in the 1990s and 2020s. "
+        "My skills are varied and I read many projects online without formal headings."
+    )
+    prose_metrics = analyze_resume_ats(prose_only, [])
+    assert prose_metrics.detected_sections == []
+    assert prose_metrics.quantified_bullets_count == 0
+
+    # Cross-industry (Finance / Operations) skill detection & scoring
+    finance_resume = (
+        "Taylor Chen | taylor@finance.example.com\n"
+        "Summary\n"
+        "Finance manager with 7 years of experience in budgeting and forecasting.\n"
+        "Experience\n"
+        "- Leading quarterly financial modeling and P&L budgeting across $45M business units.\n"
+        "- Managing GAAP accounting close and improving reporting accuracy by 25%.\n"
+        "- Collaborating with executive leadership on supply chain procurement saving $300k.\n"
+        "Skills\n"
+        "Financial Modeling, Microsoft Excel, Budgeting, GAAP, Accounting, Stakeholder Management, Project Management, Supply Chain\n"
+        "Education\n"
+        "MBA in Finance\n"
+    )
+    fin_skills = extract_skills_from_text(finance_resume)
+    assert {"Financial Modeling", "Excel", "Budgeting", "Accounting", "Supply Chain"}.issubset(
+        set(fin_skills)
+    )
+    fin_metrics = analyze_resume_ats(finance_resume, fin_skills)
+    assert fin_metrics.keyword_score == 69
+    assert fin_metrics.overall_score >= 75

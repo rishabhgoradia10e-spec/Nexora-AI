@@ -2,49 +2,71 @@ from dataclasses import dataclass
 import re
 from typing import Iterable
 
-ACTION_VERBS = {
-    "achieved",
-    "architected",
-    "automated",
-    "built",
-    "created",
-    "decreased",
-    "delivered",
-    "designed",
-    "developed",
-    "directed",
-    "engineered",
-    "established",
-    "expanded",
-    "implemented",
-    "improved",
-    "increased",
-    "launched",
-    "led",
-    "managed",
-    "migrated",
-    "optimized",
-    "orchestrated",
-    "reduced",
-    "refactored",
-    "scaled",
-    "shipped",
-    "spearheaded",
-    "streamlined",
-}
+ACTION_VERB_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("achieve", "achieved", "achieving"),
+    ("analyze", "analyzed", "analyzing", "analyse", "analysed"),
+    ("architect", "architected", "architecting"),
+    ("automate", "automated", "automating"),
+    ("build", "built", "building"),
+    ("collaborate", "collaborated", "collaborating"),
+    ("coordinate", "coordinated", "coordinating"),
+    ("create", "created", "creating"),
+    ("decrease", "decreased", "decreasing"),
+    ("deliver", "delivered", "delivering"),
+    ("design", "designed", "designing"),
+    ("develop", "developed", "developing"),
+    ("direct", "directed", "directing"),
+    ("engineer", "engineered", "engineering"),
+    ("establish", "established", "establishing"),
+    ("expand", "expanded", "expanding"),
+    ("implement", "implemented", "implementing"),
+    ("improve", "improved", "improving"),
+    ("increase", "increased", "increasing"),
+    ("launch", "launched", "launching"),
+    ("lead", "led", "leading"),
+    ("manage", "managed", "managing"),
+    ("migrate", "migrated", "migrating"),
+    ("negotiate", "negotiated", "negotiating"),
+    ("optimize", "optimized", "optimizing"),
+    ("orchestrate", "orchestrated", "orchestrating"),
+    ("reduce", "reduced", "reducing"),
+    ("refactor", "refactored", "refactoring"),
+    ("scale", "scaled", "scaling"),
+    ("ship", "shipped", "shipping"),
+    ("spearhead", "spearheaded", "spearheading"),
+    ("streamline", "streamlined", "streamlining"),
+)
 
 STANDARD_SECTIONS: dict[str, tuple[str, ...]] = {
-    "Summary": ("summary", "profile", "objective", "about"),
-    "Experience": ("experience", "employment", "work history", "career history"),
-    "Skills": ("skills", "technologies", "technical skills", "competencies", "stack"),
-    "Education": ("education", "academic", "university", "degree", "bachelor", "master"),
-    "Projects": ("projects", "portfolio", "key projects"),
+    "Summary": ("summary", "professional summary", "profile", "objective", "about me"),
+    "Experience": (
+        "experience",
+        "work experience",
+        "professional experience",
+        "employment",
+        "employment history",
+        "work history",
+        "career history",
+    ),
+    "Skills": (
+        "skills",
+        "technical skills",
+        "core competencies",
+        "competencies",
+        "technologies",
+        "tech stack",
+    ),
+    "Education": ("education", "academic background", "academic history"),
+    "Projects": ("projects", "key projects", "selected projects", "portfolio"),
 }
 
+# Avoid matching decades (e.g., 1990s, 2020s) by requiring full unit words like sec/seconds
 METRIC_PATTERN = re.compile(
-    r"(\d+(?:\.\d+)?\s*%|\$\s*\d+(?:,\d{3})*(?:\.\d+)?[kKmMbB]?|\b\d+(?:\.\d+)?\s*(?:x|ms|s|hrs?|hours?|days?|users?|customers?|requests?|rps|qps|k|m|million|billion)\b|\b\d+\+)",
+    r"(\d+(?:\.\d+)?\s*%|\$\s*\d+(?:,\d{3})*(?:\.\d+)?[kKmMbB]?|\b\d+(?:\.\d+)?\s*(?:x|ms|secs?|seconds?|hrs?|hours?|days?|weeks?|months?|years?|users?|customers?|clients?|patients?|requests?|rps|qps|k|m|million|billion)\b|\b\d+\+)",
     re.IGNORECASE,
 )
+
+BULLET_PREFIX_PATTERN = re.compile(r"^\s*(?:[-*•–—]|\d+[.)])\s+")
 
 
 @dataclass
@@ -64,35 +86,64 @@ class ATSAnalysisMetrics:
     suggestions: list[dict[str, str]]
 
 
+def _is_section_heading(line: str, keywords: tuple[str, ...]) -> bool:
+    """Return True if a short standalone line looks like a resume section heading."""
+    cleaned = re.sub(r"[:|\-–—•]+", " ", line).strip().lower()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if not cleaned or len(cleaned) > 45 or len(cleaned.split()) > 5:
+        return False
+    return any(
+        cleaned == kw or cleaned.startswith(f"{kw} ") or cleaned.endswith(f" {kw}")
+        for kw in keywords
+    )
+
+
 def analyze_resume_ats(text: str, skills: Iterable[str]) -> ATSAnalysisMetrics:
     """Compute deterministic, transparent ATS compatibility metrics from real resume text."""
     clean_skills = [s.strip() for s in skills if s and s.strip()]
     words = re.findall(r"\b\w+\b", text)
     word_count = len(words)
     lower_text = text.lower()
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
 
-    # 1. Keyword Optimization & Density (skills + strong action verbs)
-    found_verbs = [v for v in ACTION_VERBS if re.search(rf"\b{v}\b", lower_text)]
+    # 1. Keyword Optimization & Action Verbs (35% weight)
+    found_verb_groups = [
+        group[0]
+        for group in ACTION_VERB_GROUPS
+        if any(re.search(rf"\b{form}\b", lower_text) for form in group)
+    ]
     matched_keywords = list(dict.fromkeys(clean_skills))
     skill_pts = min(70, len(matched_keywords) * 7)
-    verb_pts = min(30, len(found_verbs) * 5)
+    verb_pts = min(30, len(found_verb_groups) * 5)
     keyword_score = min(100, skill_pts + verb_pts)
 
-    # 2. Measurable Achievements & Impact
-    raw_lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 15]
-    bullet_lines = [
-        ln for ln in raw_lines if ln.startswith(("-", "*", "•")) or len(ln.split()) >= 6
+    # 2. Measurable Achievements & Impact (25% weight)
+    explicit_bullets = [
+        ln for ln in raw_lines if BULLET_PREFIX_PATTERN.match(ln) and len(ln) >= 15
     ]
+    if len(explicit_bullets) >= 2:
+        bullet_lines = explicit_bullets
+    else:
+        bullet_lines = [
+            ln
+            for ln in raw_lines
+            if len(ln) >= 15
+            and len(ln.split()) >= 6
+            and not any(_is_section_heading(ln, kws) for kws in STANDARD_SECTIONS.values())
+        ]
+
     total_bullets = max(len(bullet_lines), 1)
     quantified_bullets = sum(1 for ln in bullet_lines if METRIC_PATTERN.search(ln))
     metric_ratio = quantified_bullets / total_bullets
-    impact_score = min(100, round(min(metric_ratio / 0.45, 1.0) * 85 + min(quantified_bullets, 5) * 3))
+    impact_score = min(
+        100, round(min(metric_ratio / 0.45, 1.0) * 85 + min(quantified_bullets, 5) * 3)
+    )
 
-    # 3. Structure & Machine Parsability
+    # 3. Structure & Machine Parsability (25% weight; only place word_count length is scored)
     detected_sections: list[str] = []
     missing_sections: list[str] = []
     for section, keywords in STANDARD_SECTIONS.items():
-        if any(re.search(rf"\b{re.escape(kw)}\b", lower_text) for kw in keywords):
+        if any(_is_section_heading(ln, keywords) for ln in raw_lines):
             detected_sections.append(section)
         else:
             missing_sections.append(section)
@@ -103,22 +154,23 @@ def analyze_resume_ats(text: str, skills: Iterable[str]) -> ATSAnalysisMetrics:
     length_pts = 10 if 150 <= word_count <= 1400 else (5 if word_count >= 60 else 0)
     structure_score = min(100, section_pts + contact_pts + length_pts)
 
-    # 4. Readability & Brevity
+    # 4. Readability & Conciseness (15% weight; smooth continuous scale up to 100, no duplicate word_count penalty)
     sentences = [s.strip() for s in re.split(r"[.!?\n]+", text) if len(s.strip().split()) >= 3]
-    avg_words = (sum(len(s.split()) for s in sentences) / len(sentences)) if sentences else word_count
-    if 8 <= avg_words <= 20 and word_count >= 120:
-        readability_score = 92
+    avg_words = (sum(len(s.split()) for s in sentences) / len(sentences)) if sentences else float(word_count)
+    if 8 <= avg_words <= 18:
+        readability_score = 100
         readability_grade = f"Clear ({avg_words:.0f} words/line)"
-    elif avg_words <= 28 and word_count >= 60:
-        readability_score = 78
+    elif avg_words < 8:
+        readability_score = max(60, round(100 - (8 - avg_words) * 6))
+        readability_grade = f"Concise ({avg_words:.0f} words/line)"
+    elif avg_words <= 28:
+        readability_score = max(65, round(100 - (avg_words - 18) * 3.5))
         readability_grade = f"Moderate ({avg_words:.0f} words/line)"
     else:
-        readability_score = 58
-        readability_grade = (
-            f"Too Brief ({word_count} words)" if word_count < 60 else f"Dense ({avg_words:.0f} words/line)"
-        )
+        readability_score = max(45, round(65 - min(20.0, (avg_words - 28) * 1.5)))
+        readability_grade = f"Dense ({avg_words:.0f} words/line)"
 
-    # 5. Overall Weighted ATS Score
+    # 5. Overall Weighted ATS Score (0.35 + 0.25 + 0.25 + 0.15 = 1.00; 100/100 achievable)
     overall_score = round(
         0.35 * keyword_score
         + 0.25 * impact_score
@@ -133,8 +185,8 @@ def analyze_resume_ats(text: str, skills: Iterable[str]) -> ATSAnalysisMetrics:
             {
                 "category": "Keywords & Skills",
                 "priority": "High",
-                "title": "Add more role-specific technical skills",
-                "detail": f"Only {len(matched_keywords)} canonical skills were detected. Explicitly list your core languages, frameworks, and tools in a dedicated Skills section.",
+                "title": "Add more role-specific skills and tools",
+                "detail": f"Only {len(matched_keywords)} canonical skills were detected. Explicitly list your core domain competencies, tools, and methods in a dedicated Skills section.",
             }
         )
     if quantified_bullets < 3:
@@ -152,7 +204,7 @@ def analyze_resume_ats(text: str, skills: Iterable[str]) -> ATSAnalysisMetrics:
                 "category": "ATS Structure",
                 "priority": "Medium",
                 "title": f"Add missing standard section(s): {', '.join(missing_sections)}",
-                "detail": "Enterprise ATS parsers look for clear headings such as Summary, Experience, Skills, Education, and Projects.",
+                "detail": "Enterprise ATS parsers look for clear standalone headings such as Summary, Experience, Skills, Education, and Projects.",
             }
         )
     if not has_email:
@@ -164,13 +216,13 @@ def analyze_resume_ats(text: str, skills: Iterable[str]) -> ATSAnalysisMetrics:
                 "detail": "No email address was detected in the extracted text; ensure contact details are plain text rather than inside an image.",
             }
         )
-    if len(found_verbs) < 4:
+    if len(found_verb_groups) < 4:
         suggestions.append(
             {
                 "category": "Action Verbs",
                 "priority": "Low",
                 "title": "Start bullets with strong action verbs",
-                "detail": "Use verbs such as Engineered, Architected, Automated, Reduced, or Led to highlight ownership.",
+                "detail": "Use verbs such as Engineered, Architected, Automated, Reduced, Managed, or Led to highlight ownership.",
             }
         )
     if not suggestions:

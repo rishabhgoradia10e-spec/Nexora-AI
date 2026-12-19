@@ -82,6 +82,22 @@ SKILL_TAXONOMY: dict[str, list[str]] = {
     "Cypress": [r"cypress"],
     "Kafka": [r"kafka", r"apache kafka"],
     "RabbitMQ": [r"rabbitmq"],
+    # Cross-industry competencies (Finance, Marketing, Design, Healthcare, Operations, HR)
+    "Project Management": [r"project management", r"pmp", r"prince2"],
+    "Stakeholder Management": [r"stakeholder management", r"cross-functional"],
+    "Financial Modeling": [r"financial modeling", r"financial analysis", r"valuation"],
+    "Excel": [r"excel", r"microsoft excel", r"vlookup", r"pivot tables"],
+    "Budgeting": [r"budgeting", r"forecasting", r"p&l"],
+    "Accounting": [r"accounting", r"gaap", r"ifrs", r"auditing"],
+    "SEO": [r"seo", r"search engine optimization", r"sem"],
+    "Google Analytics": [r"google analytics", r"ga4"],
+    "Content Strategy": [r"content strategy", r"copywriting"],
+    "UI/UX": [r"ui/ux", r"ux design", r"ui design", r"user research"],
+    "Supply Chain": [r"supply chain", r"logistics", r"procurement"],
+    "Operations": [r"operations management", r"process improvement", r"six sigma", r"lean"],
+    "Recruiting": [r"recruiting", r"talent acquisition", r"onboarding"],
+    "HIPAA": [r"hipaa", r"ehr", r"clinical research", r"patient care"],
+    "Communication": [r"public speaking", r"executive reporting", r"presentations"],
 }
 
 _ALIAS_TO_CANONICAL: dict[str, str] = {}
