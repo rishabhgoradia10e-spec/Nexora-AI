@@ -6,6 +6,7 @@ from backend.app.api.v1.endpoints import (
     health,
     jobs,
     matching,
+    profile,
     resume_analyzer,
 )
 
@@ -14,6 +15,8 @@ api_router = APIRouter()
 # Register core v1 route modules
 api_router.include_router(health.router, tags=["Health"])
 api_router.include_router(auth.router)
+api_router.include_router(profile.profile_router)
+api_router.include_router(profile.settings_router)
 api_router.include_router(jobs.router)
 api_router.include_router(matching.router)
 api_router.include_router(applications.router)

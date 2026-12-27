@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.app.ai.llm_provider import get_configured_llm_provider
+from backend.app.ai.llm_provider import AIProviderError, get_configured_llm_provider
 from backend.app.models.application import Application
 from backend.app.models.career_tools import (
     CoverLetter,
@@ -212,7 +212,13 @@ async def generate_interview_prep_for_user(
     raw = await provider.generate_completion(
         prompt=prompt, system_instruction=system_instruction, temperature=0.3
     )
-    parsed = _parse_json_object(raw)
+    try:
+        parsed = _parse_json_object(raw)
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
+        raise AIProviderError(
+            "AI provider returned an invalid structured response. Please retry.",
+            status_code=502,
+        ) from exc
 
     session = InterviewPrepSession(
         user_id=user_id,

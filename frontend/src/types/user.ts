@@ -31,17 +31,25 @@ export interface UserProfile {
   headline: string
   location: string
   bio: string
-  avatarUrl: string
+  avatarUrl?: string
   openToWork: boolean
-  targetRoles: string[]
-  targetSalary: string
-  experienceYears: number
+  targetRoles?: string[]
+  targetSalary?: string
+  experienceYears?: number
   skills: SkillItem[]
   experience: WorkExperience[]
   education: Education[]
-  socialLinks: {
+  socialLinks?: {
     github?: string
     linkedin?: string
     portfolio?: string
   }
+}
+
+export interface UserSettings {
+  minSalary: string
+  targetSeniority: string
+  remoteOnly: boolean
+  emailAlerts: boolean
+  interviewReminders: boolean
 }

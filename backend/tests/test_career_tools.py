@@ -329,3 +329,157 @@ def test_analytics_skill_gaps_and_notifications(cleanup_test_records):
         b_analytics = client_b.get(f"{TOOLS_PREFIX}/analytics").json()
         assert b_analytics["total_applications"] == 0
         assert client_b.get(f"{TOOLS_PREFIX}/notifications").json()["unread_count"] == 0
+
+
+def test_llm_provider_selection_gemini_primary_and_key_sanitization(monkeypatch):
+    import asyncio
+    import httpx
+    from backend.app.ai.llm_provider import (
+        AIProviderError,
+        AnthropicLLMProvider,
+        GeminiLLMProvider,
+        OpenAILLMProvider,
+        get_configured_llm_provider,
+    )
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "fake-gemini-secret")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "fake-openai-secret")
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "fake-anthropic-secret")
+
+    provider, name = get_configured_llm_provider()
+    assert name == "gemini"
+    assert isinstance(provider, GeminiLLMProvider)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "openai")
+    provider, name = get_configured_llm_provider()
+    assert name == "openai"
+    assert isinstance(provider, OpenAILLMProvider)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "anthropic")
+    provider, name = get_configured_llm_provider()
+    assert name == "anthropic"
+    assert isinstance(provider, AnthropicLLMProvider)
+
+    # Ensure Gemini sends API key via header (not URL) and sanitizes 401 errors
+    captured: dict[str, object] = {}
+
+    class _FakeUnauthorizedResp:
+        status_code = 401
+
+        def raise_for_status(self):
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+            raise httpx.HTTPStatusError("401 Unauthorized", request=req, response=httpx.Response(401, request=req))
+
+    async def fake_post(self, url, headers=None, json=None, **kwargs):
+        captured["url"] = url
+        captured["headers"] = headers or {}
+        return _FakeUnauthorizedResp()
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    gemini = GeminiLLMProvider(api_key="super-secret-gemini-key")
+    with pytest.raises(AIProviderError) as exc_info:
+        asyncio.run(gemini.generate_completion("hello"))
+
+    assert "?key=" not in str(captured["url"])
+    assert captured["headers"]["x-goog-api-key"] == "super-secret-gemini-key"
+    assert exc_info.value.status_code == 503
+    assert "super-secret-gemini-key" not in str(exc_info.value)
+
+
+def test_cover_letter_and_interview_with_gemini_provider_and_invalid_key_handling(
+    monkeypatch, cleanup_test_records
+):
+    import httpx
+    from backend.app.ai.llm_provider import GeminiLLMProvider
+
+    created_emails, created_job_ids = cleanup_test_records
+    email = _unique_email("gemini-flow")
+    created_emails.append(email)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-only-gemini-key")
+
+    class _FakeSuccessResp:
+        def __init__(self, text: str):
+            self._text = text
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": self._text}]}}]}
+
+    async def fake_gemini_post(self, url, headers=None, json=None, **kwargs):
+        assert "?key=" not in url
+        assert (headers or {}).get("x-goog-api-key") == "test-only-gemini-key"
+        sys_parts = (json or {}).get("systemInstruction", {}).get("parts", [])
+        sys_text = sys_parts[0]["text"] if sys_parts else ""
+        if "JSON" in sys_text:
+            return _FakeSuccessResp(
+                '{"technical_questions":[{"question":"Explain FastAPI DI","suggested_answer":"Use Depends()"}],"hr_questions":[{"question":"Describe ownership","suggested_answer":"Built PostgreSQL modules"}],"preparation_tips":["Review FastAPI"]}'
+            )
+        return _FakeSuccessResp("Dear Team, I am excited to apply using my Python and FastAPI background.")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_gemini_post)
+
+    with _register_client(email, "Gemini Candidate") as client:
+        status_resp = client.get(f"{TOOLS_PREFIX}/ai-status")
+        assert status_resp.status_code == 200
+        assert status_resp.json()["ai_configured"] is True
+        assert status_resp.json()["provider"] == "gemini"
+
+        upload = client.post(
+            f"{MATCH_PREFIX}/resume",
+            files={
+                "file": (
+                    "resume.docx",
+                    _build_docx_bytes("Senior Engineer with Python, FastAPI, PostgreSQL"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+
+        job_resp = client.post(
+            JOBS_PREFIX,
+            json={
+                "title": "Backend Engineer",
+                "company": "GeminiTest Corp",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "workplace_type": "Remote",
+                "experience_level": "Senior",
+                "description": "Build FastAPI and PostgreSQL APIs.",
+                "requirements": ["Python", "FastAPI", "PostgreSQL"],
+            },
+        )
+        assert job_resp.status_code == 201, job_resp.text
+        job_id = job_resp.json()["id"]
+        created_job_ids.append(job_id)
+
+        cl = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert cl.status_code == 201, cl.text
+        assert cl.json()["provider"] == "gemini"
+        assert "Python and FastAPI" in cl.json()["content"]
+
+        prep = client.post(f"{TOOLS_PREFIX}/interviews/generate", json={"job_id": job_id})
+        assert prep.status_code == 201, prep.text
+        assert prep.json()["provider"] == "gemini"
+        assert len(prep.json()["technical_questions"]) == 1
+
+        # Simulate upstream 401 invalid API key: must return clean 503 without crashing or leaking key
+        class _Fake401Resp:
+            def raise_for_status(self):
+                req = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+                raise httpx.HTTPStatusError("401", request=req, response=httpx.Response(401, request=req))
+
+        async def fake_invalid_post(self, url, headers=None, json=None, **kwargs):
+            return _Fake401Resp()
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_invalid_post)
+        err_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert err_resp.status_code == 503
+        assert "test-only-gemini-key" not in err_resp.text

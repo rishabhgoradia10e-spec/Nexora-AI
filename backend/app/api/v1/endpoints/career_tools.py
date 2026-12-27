@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from backend.app.ai.llm_provider import get_configured_llm_provider
+from backend.app.ai.llm_provider import AIProviderError, get_configured_llm_provider
 from backend.app.api.deps import get_current_user
 from backend.app.database.session import get_db
 from backend.app.models.user import User
@@ -80,6 +80,10 @@ async def generate_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
+    except AIProviderError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=str(exc)
+        ) from exc
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
@@ -147,6 +151,10 @@ async def generate_interview_session(
     except AIConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+    except AIProviderError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=str(exc)
         ) from exc
     except ResourceNotFoundError as exc:
         raise HTTPException(

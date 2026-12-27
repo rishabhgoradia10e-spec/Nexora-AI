@@ -6,6 +6,7 @@ from typing import Optional
 from sqlalchemy import Text, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
+from backend.app.integrations.jobs.base import ExternalJobDTO
 from backend.app.models.job import Job, SavedJob
 from backend.app.schemas.job import (
     EmploymentType,
@@ -221,3 +222,68 @@ def unsave_job_for_user(db: Session, user_id: str, job_id: str) -> bool:
         db.delete(existing)
         db.commit()
     return True
+
+
+def import_external_jobs(
+    db: Session,
+    user_id: str,
+    external_jobs: list[ExternalJobDTO],
+) -> tuple[list[Job], int]:
+    """Persist normalized external jobs into PostgreSQL while skipping fingerprint duplicates."""
+    if not external_jobs:
+        return [], 0
+
+    candidates: list[tuple[ExternalJobDTO, str]] = []
+    seen_in_batch: set[str] = set()
+    skipped_duplicates = 0
+
+    for dto in external_jobs:
+        fp = compute_job_fingerprint(
+            title=dto.title,
+            company=dto.company,
+            location=dto.location,
+            employment_type=dto.employment_type,
+            workplace_type=dto.workplace_type,
+        )
+        if fp in seen_in_batch:
+            skipped_duplicates += 1
+            continue
+        seen_in_batch.add(fp)
+        candidates.append((dto, fp))
+
+    fingerprints = [fp for _, fp in candidates]
+    existing_fingerprints = set(
+        db.scalars(select(Job.fingerprint).where(Job.fingerprint.in_(fingerprints)))
+    )
+
+    created_jobs: list[Job] = []
+    for dto, fp in candidates:
+        if fp in existing_fingerprints:
+            skipped_duplicates += 1
+            continue
+
+        job = Job(
+            created_by_user_id=user_id,
+            title=dto.title,
+            company=dto.company,
+            location=dto.location,
+            employment_type=dto.employment_type,
+            workplace_type=dto.workplace_type,
+            experience_level=dto.experience_level,
+            salary_range=dto.salary_range,
+            description=dto.description,
+            requirements=dto.requirements,
+            apply_url=dto.apply_url,
+            source=dto.source,
+            external_id=dto.external_id or None,
+            fingerprint=fp,
+        )
+        db.add(job)
+        created_jobs.append(job)
+
+    if created_jobs:
+        db.commit()
+        for job in created_jobs:
+            db.refresh(job)
+
+    return created_jobs, skipped_duplicates

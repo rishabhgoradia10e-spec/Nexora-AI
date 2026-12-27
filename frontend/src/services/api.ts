@@ -5,6 +5,8 @@ import {
   ExperienceLevel,
   JobProviderStatus,
   JobRecord,
+  JobSyncRequest,
+  JobSyncResponse,
   PaginatedJobsResponse,
   WorkplaceType,
 } from '../types/job'
@@ -26,6 +28,7 @@ import {
   SkillGapData,
 } from '../types/careerTools'
 import { ResumeAnalysisData } from '../types/resumeAnalyzer'
+import { Education, SkillItem, UserProfile, UserSettings, WorkExperience } from '../types/user'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
@@ -247,6 +250,23 @@ export class ApiService {
 
     if (!response.ok) {
       throw new Error(await parseErrorMessage(response, 'Failed to create job listing.'))
+    }
+    return response.json()
+  }
+
+  static async syncJobs(payload: JobSyncRequest = {}): Promise<JobSyncResponse> {
+    const response = await fetch(`${API_BASE_URL}/jobs/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to sync external jobs.'))
     }
     return response.json()
   }
@@ -687,5 +707,124 @@ export class ApiService {
       throw new Error(await parseErrorMessage(response, 'Failed to export ATS PDF report.'))
     }
     return response.blob()
+  }
+
+  static async getProfile(): Promise<UserProfile> {
+    const response = await fetch(`${API_BASE_URL}/profile`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load profile.'))
+    }
+    const data = await response.json()
+    return {
+      id: data.user_id,
+      name: data.full_name,
+      email: data.email,
+      headline: data.headline ?? '',
+      location: data.location ?? '',
+      bio: data.bio ?? '',
+      openToWork: Boolean(data.open_to_work),
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      experience: Array.isArray(data.experience) ? data.experience : [],
+      education: Array.isArray(data.education) ? data.education : [],
+    }
+  }
+
+  static async updateProfile(payload: {
+    name?: string
+    headline?: string
+    location?: string
+    bio?: string
+    openToWork?: boolean
+    skills?: SkillItem[]
+    experience?: WorkExperience[]
+    education?: Education[]
+  }): Promise<UserProfile> {
+    const body: Record<string, unknown> = {}
+    if (payload.name !== undefined) body.full_name = payload.name
+    if (payload.headline !== undefined) body.headline = payload.headline
+    if (payload.location !== undefined) body.location = payload.location
+    if (payload.bio !== undefined) body.bio = payload.bio
+    if (payload.openToWork !== undefined) body.open_to_work = payload.openToWork
+    if (payload.skills !== undefined) body.skills = payload.skills
+    if (payload.experience !== undefined) body.experience = payload.experience
+    if (payload.education !== undefined) body.education = payload.education
+
+    const response = await fetch(`${API_BASE_URL}/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to update profile.'))
+    }
+    const data = await response.json()
+    return {
+      id: data.user_id,
+      name: data.full_name,
+      email: data.email,
+      headline: data.headline ?? '',
+      location: data.location ?? '',
+      bio: data.bio ?? '',
+      openToWork: Boolean(data.open_to_work),
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      experience: Array.isArray(data.experience) ? data.experience : [],
+      education: Array.isArray(data.education) ? data.education : [],
+    }
+  }
+
+  static async getSettings(): Promise<UserSettings> {
+    const response = await fetch(`${API_BASE_URL}/settings`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to load settings.'))
+    }
+    const data = await response.json()
+    return {
+      minSalary: data.min_salary ?? '',
+      targetSeniority: data.target_seniority ?? 'Senior Full-Stack Engineer',
+      remoteOnly: Boolean(data.remote_only),
+      emailAlerts: Boolean(data.email_alerts),
+      interviewReminders: Boolean(data.interview_reminders),
+    }
+  }
+
+  static async updateSettings(payload: UserSettings): Promise<UserSettings> {
+    const response = await fetch(`${API_BASE_URL}/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        min_salary: payload.minSalary,
+        target_seniority: payload.targetSeniority,
+        remote_only: payload.remoteOnly,
+        email_alerts: payload.emailAlerts,
+        interview_reminders: payload.interviewReminders,
+      }),
+    })
+    if (!response.ok) {
+      throw new Error(await parseErrorMessage(response, 'Failed to save settings.'))
+    }
+    const data = await response.json()
+    return {
+      minSalary: data.min_salary ?? '',
+      targetSeniority: data.target_seniority ?? 'Senior Full-Stack Engineer',
+      remoteOnly: Boolean(data.remote_only),
+      emailAlerts: Boolean(data.email_alerts),
+      interviewReminders: Boolean(data.interview_reminders),
+    }
   }
 }

@@ -1,7 +1,7 @@
 import math
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_current_user
@@ -14,6 +14,9 @@ from backend.app.schemas.job import (
     JobCreate,
     JobProviderStatus,
     JobResponse,
+    JobSyncProviderError,
+    JobSyncRequest,
+    JobSyncResponse,
     PaginatedJobsResponse,
     SaveJobResponse,
     WorkplaceType,
@@ -23,6 +26,7 @@ from backend.app.services.job import (
     create_job,
     get_job_by_fingerprint,
     get_job_detail,
+    import_external_jobs,
     list_jobs,
     save_job_for_user,
     to_job_response,
@@ -132,6 +136,52 @@ def list_job_providers(
 ) -> list[JobProviderStatus]:
     """Return status of registered external job-provider adapters."""
     return [JobProviderStatus(**status_item) for status_item in job_provider_registry.list_statuses()]
+
+
+@router.post("/sync", response_model=JobSyncResponse)
+async def sync_external_jobs(
+    payload: JobSyncRequest = Body(default_factory=JobSyncRequest),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JobSyncResponse:
+    """Fetch jobs from configured public job providers and store unique listings in PostgreSQL."""
+    try:
+        external_jobs, providers_used, raw_errors = await job_provider_registry.fetch_from_providers(
+            query=payload.query,
+            location=payload.location,
+            limit=payload.limit,
+            provider_name=payload.provider,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if not providers_used and raw_errors:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="External job providers failed to respond. Please try again later.",
+        )
+
+    created_jobs, skipped_duplicates = import_external_jobs(
+        db=db,
+        user_id=current_user.id,
+        external_jobs=external_jobs,
+    )
+    return JobSyncResponse(
+        fetched_count=len(external_jobs),
+        imported_count=len(created_jobs),
+        skipped_duplicates=skipped_duplicates,
+        providers_used=providers_used,
+        errors=[JobSyncProviderError(**item) for item in raw_errors],
+        jobs=[to_job_response(job, is_saved=False) for job in created_jobs],
+    )
 
 
 @router.get("/{job_id}", response_model=JobResponse)

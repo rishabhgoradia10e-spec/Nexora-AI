@@ -211,3 +211,22 @@ def test_cross_origin_cookie_attributes_cors_and_me_after_login(cleanup_test_use
         assert me_resp.json()["email"] == email
         assert me_resp.headers.get("access-control-allow-origin") == prod_origin
         assert me_resp.headers.get("access-control-allow-credentials") == "true"
+
+
+def test_local_http_development_cookie_attributes(cleanup_test_users):
+    email = _unique_email()
+    cleanup_test_users.append(email)
+    password = "LocalDevPassword123!"
+
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        reg = client.post(
+            f"{API_PREFIX}/register",
+            json={"full_name": "Local Dev", "email": email, "password": password},
+        )
+        assert reg.status_code == 201
+        set_cookie = reg.headers.get("set-cookie", "").lower()
+        assert "httponly" in set_cookie
+        assert "samesite=lax" in set_cookie
+        assert "secure" not in set_cookie
+        assert "path=/" in set_cookie
+        assert client.get(f"{API_PREFIX}/me").status_code == 200

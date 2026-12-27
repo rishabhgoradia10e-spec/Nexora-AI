@@ -12,6 +12,7 @@ import {
   Layers,
   AlertCircle,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react'
 import { Badge } from '../../components/common/Badge'
 import { Button } from '../../components/common/Button'
@@ -90,6 +91,9 @@ export const FindJobsPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [providers, setProviders] = useState<JobProviderStatus[]>([])
+  const [syncing, setSyncing] = useState(false)
+  const [syncError, setSyncError] = useState<string | null>(null)
+  const [syncInfo, setSyncInfo] = useState<string | null>(null)
 
   const showToast = (message: string) => {
     setToast(message)
@@ -261,6 +265,48 @@ export const FindJobsPage: React.FC = () => {
     setPage(1)
   }
 
+  const handleSyncJobs = async () => {
+    setSyncing(true)
+    setSyncError(null)
+    setSyncInfo(null)
+    try {
+      const result = await ApiService.syncJobs({
+        query: searchTerm.trim() || undefined,
+        limit: 15,
+      })
+
+      if (result.imported_count > 0) {
+        setActiveTab('all')
+        setSearchParams({})
+        setPage(1)
+        await fetchJobs()
+        const msg = `Synced ${result.imported_count} new ${
+          result.imported_count === 1 ? 'job' : 'jobs'
+        } (${result.skipped_duplicates} duplicates skipped) from ${result.providers_used.join(', ')}.`
+        setSyncInfo(msg)
+        showToast(msg)
+      } else if (result.fetched_count === 0) {
+        setSyncInfo('No matching external jobs were returned right now.')
+      } else {
+        setSyncInfo(
+          `Checked ${result.fetched_count} external jobs — all are already in your database.`
+        )
+      }
+
+      if (result.errors.length > 0) {
+        setSyncError(
+          `Some providers reported errors: ${result.errors
+            .map((e) => `${e.provider} (${e.error})`)
+            .join('; ')}`
+        )
+      }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to sync external jobs.')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Toast Notification */}
@@ -282,10 +328,19 @@ export const FindJobsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Badge variant="cyan" size="md">
             {total} {total === 1 ? 'Position' : 'Positions'}
           </Badge>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleSyncJobs}
+            disabled={syncing}
+            icon={<RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />}
+          >
+            {syncing ? 'Syncing...' : 'Sync Jobs'}
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -299,6 +354,38 @@ export const FindJobsPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {syncInfo && (
+        <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-200 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>{syncInfo}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSyncInfo(null)}
+            className="text-cyan-300 hover:text-white text-[11px] font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {syncError && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{syncError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSyncError(null)}
+            className="text-amber-300 hover:text-white text-[11px] font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Discovery vs Saved Jobs Tabs + Provider Status */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -483,6 +570,9 @@ export const FindJobsPage: React.FC = () => {
                   <Badge variant="cyan" size="sm">
                     {job.experience_level}
                   </Badge>
+                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#070B14] border border-[#1E2D4A] text-slate-400">
+                    {job.source}
+                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">

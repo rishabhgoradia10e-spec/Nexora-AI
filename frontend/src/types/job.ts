@@ -47,6 +47,27 @@ export interface JobProviderStatus {
   description: string
 }
 
+export interface JobSyncRequest {
+  query?: string
+  location?: string
+  limit?: number
+  provider?: string
+}
+
+export interface JobSyncProviderError {
+  provider: string
+  error: string
+}
+
+export interface JobSyncResponse {
+  fetched_count: number
+  imported_count: number
+  skipped_duplicates: number
+  providers_used: string[]
+  errors: JobSyncProviderError[]
+  jobs: JobRecord[]
+}
+
 export interface JobMatchBreakdown {
   overallScore: number
   skillsMatch: number

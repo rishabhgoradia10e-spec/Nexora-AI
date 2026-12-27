@@ -17,6 +17,14 @@ async def lifespan(app: FastAPI):
         f"Starting {settings.PROJECT_NAME} v{settings.VERSION} "
         f"[env={settings.ENVIRONMENT}, debug={settings.DEBUG}]"
     )
+    if (
+        settings.ENVIRONMENT.strip().lower() == "production"
+        and settings.SECRET_KEY.startswith("dev_insecure")
+    ):
+        logger.critical(
+            "Production environment is using the default development SECRET_KEY. "
+            "Set a strong random SECRET_KEY environment variable immediately."
+        )
     yield
     logger.info("Initiating graceful shutdown; releasing database connections...")
     engine.dispose()

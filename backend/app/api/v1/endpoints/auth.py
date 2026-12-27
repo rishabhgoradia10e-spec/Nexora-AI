@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import ACCESS_COOKIE_NAME, get_current_user
 from backend.app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token
+from backend.app.core.config import settings
 from backend.app.database.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.user import UserLogin, UserRegister, UserResponse
@@ -10,30 +11,38 @@ from backend.app.services.auth import authenticate_user, create_user, get_user_b
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-AUTH_COOKIE_SETTINGS = {
-    "key": ACCESS_COOKIE_NAME,
-    "httponly": True,
-    "secure": True,
-    "samesite": "none",
-    "path": "/",
-}
+
+def get_auth_cookie_settings(request: Request) -> dict[str, object]:
+    """Return environment-aware HttpOnly cookie attributes for dev HTTP and prod HTTPS."""
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    is_https = request.url.scheme == "https" or forwarded_proto == "https"
+    is_prod = settings.ENVIRONMENT.strip().lower() == "production"
+    use_cross_site_secure = is_https or is_prod
+    return {
+        "key": ACCESS_COOKIE_NAME,
+        "httponly": True,
+        "secure": use_cross_site_secure,
+        "samesite": "none" if use_cross_site_secure else "lax",
+        "path": "/",
+    }
 
 
-def _set_auth_cookie(response: Response, token: str) -> None:
+def _set_auth_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         value=token,
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        **AUTH_COOKIE_SETTINGS,
+        **get_auth_cookie_settings(request),
     )
 
 
-def _clear_auth_cookie(response: Response) -> None:
-    response.delete_cookie(**AUTH_COOKIE_SETTINGS)
+def _clear_auth_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(**get_auth_cookie_settings(request))
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: UserRegister,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> User:
@@ -46,13 +55,14 @@ def register(
 
     user = create_user(db, payload)
     token = create_access_token({"sub": str(user.id), "email": user.email})
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(request, response, token)
     return user
 
 
 @router.post("/login", response_model=UserResponse)
 def login(
     payload: UserLogin,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> User:
@@ -65,14 +75,14 @@ def login(
         )
 
     token = create_access_token({"sub": str(user.id), "email": user.email})
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(request, response, token)
     return user
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict[str, str]:
+def logout(request: Request, response: Response) -> dict[str, str]:
     """Invalidate the current session by clearing the HttpOnly JWT cookie."""
-    _clear_auth_cookie(response)
+    _clear_auth_cookie(request, response)
     return {"message": "Logged out successfully"}
 
 

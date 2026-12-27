@@ -8,6 +8,7 @@ from backend.app.models.career_tools import (
     NotificationRead,
 )
 from backend.app.models.job import Job, SavedJob
+from backend.app.models.profile import UserProfile, UserSettings
 from backend.app.models.resume import JobMatchResult, Resume, ResumeAnalysis
 from backend.app.models.user import User
 
@@ -16,6 +17,8 @@ __all__ = [
     "TimestampMixin",
     "UUIDPrimaryKeyMixin",
     "User",
+    "UserProfile",
+    "UserSettings",
     "Job",
     "SavedJob",
     "Resume",

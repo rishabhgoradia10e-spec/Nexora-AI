@@ -100,3 +100,30 @@ class JobProviderStatus(BaseModel):
     name: str
     configured: bool
     description: str
+
+
+class JobSyncRequest(BaseModel):
+    """Optional parameters for syncing external job boards into PostgreSQL."""
+
+    query: Optional[str] = Field(default=None, max_length=120)
+    location: Optional[str] = Field(default=None, max_length=120)
+    limit: int = Field(default=15, ge=1, le=50)
+    provider: Optional[str] = Field(default=None, max_length=50)
+
+
+class JobSyncProviderError(BaseModel):
+    """Non-fatal error reported by a single external job provider during sync."""
+
+    provider: str
+    error: str
+
+
+class JobSyncResponse(BaseModel):
+    """Summary of an external job sync operation."""
+
+    fetched_count: int
+    imported_count: int
+    skipped_duplicates: int
+    providers_used: list[str]
+    errors: list[JobSyncProviderError]
+    jobs: list[JobResponse]

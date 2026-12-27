@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { UserProfile } from '../types/user'
 import { ApiService, AuthUserResponse } from '../services/api'
-import { initialUserProfile } from '../services/mockData'
 
 interface AuthContextType {
   user: UserProfile | null
@@ -15,18 +14,24 @@ interface AuthContextType {
     targetRole?: string
   ) => Promise<void>
   logout: () => Promise<void>
-  updateProfile: (updated: Partial<UserProfile>) => void
+  updateProfile: (updated: Partial<UserProfile>) => Promise<UserProfile>
+  refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-function mapAuthUserToProfile(authUser: AuthUserResponse, targetRole?: string): UserProfile {
+function mapAuthUserToEmptyProfile(authUser: AuthUserResponse): UserProfile {
   return {
-    ...initialUserProfile,
     id: authUser.id,
     name: authUser.full_name,
     email: authUser.email,
-    headline: targetRole?.trim() || initialUserProfile.headline,
+    headline: '',
+    location: '',
+    bio: '',
+    openToWork: true,
+    skills: [],
+    experience: [],
+    education: [],
   }
 }
 
@@ -34,13 +39,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<UserProfile | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
+  const loadAuthenticatedProfile = async (
+    fallbackAuthUser?: AuthUserResponse
+  ): Promise<UserProfile | null> => {
+    const currentUser = await ApiService.getCurrentUser()
+    if (!currentUser) {
+      return fallbackAuthUser ? mapAuthUserToEmptyProfile(fallbackAuthUser) : null
+    }
+    try {
+      return await ApiService.getProfile()
+    } catch {
+      return mapAuthUserToEmptyProfile(currentUser)
+    }
+  }
+
   useEffect(() => {
     let active = true
     const restoreSession = async () => {
       try {
-        const currentUser = await ApiService.getCurrentUser()
+        const profile = await loadAuthenticatedProfile()
         if (active) {
-          setUser(currentUser ? mapAuthUserToProfile(currentUser) : null)
+          setUser(profile)
         }
       } catch {
         if (active) {
@@ -67,7 +86,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         'Authentication cookie was not preserved by your browser. Please ensure third-party cookies are enabled for this site.'
       )
     }
-    setUser(mapAuthUserToProfile(verifiedUser))
+    const profile = await ApiService.getProfile()
+    setUser(profile)
   }
 
   const register = async (
@@ -78,7 +98,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   ): Promise<void> => {
     const authUser = await ApiService.register(fullName, email, password)
     const verifiedUser = await ApiService.getCurrentUser()
-    setUser(mapAuthUserToProfile(verifiedUser || authUser, targetRole))
+    if (!verifiedUser) {
+      setUser(mapAuthUserToEmptyProfile(authUser))
+      return
+    }
+    if (targetRole?.trim()) {
+      const updated = await ApiService.updateProfile({ headline: targetRole.trim() })
+      setUser(updated)
+      return
+    }
+    const profile = await ApiService.getProfile()
+    setUser(profile)
   }
 
   const logout = async (): Promise<void> => {
@@ -89,8 +119,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }
 
-  const updateProfile = (updated: Partial<UserProfile>) => {
-    setUser((prev) => (prev ? { ...prev, ...updated } : null))
+  const updateProfile = async (updated: Partial<UserProfile>): Promise<UserProfile> => {
+    const saved = await ApiService.updateProfile({
+      name: updated.name,
+      headline: updated.headline,
+      location: updated.location,
+      bio: updated.bio,
+      openToWork: updated.openToWork,
+      skills: updated.skills,
+      experience: updated.experience,
+      education: updated.education,
+    })
+    setUser(saved)
+    return saved
+  }
+
+  const refreshProfile = async (): Promise<void> => {
+    const profile = await ApiService.getProfile()
+    setUser(profile)
   }
 
   return (
@@ -103,6 +149,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         register,
         logout,
         updateProfile,
+        refreshProfile,
       }}
     >
       {children}
