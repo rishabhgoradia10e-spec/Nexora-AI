@@ -493,29 +493,51 @@ export class ApiService {
     return response.json()
   }
 
-  static async generateCoverLetter(jobId: string): Promise<CoverLetterRecord> {
+  private static async postAiGeneration<T>(
+    path: string,
+    payload: Record<string, unknown>,
+    fallbackError: string
+  ): Promise<T> {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 75000)
     try {
-      const response = await fetch(`${API_BASE_URL}/career-tools/cover-letters/generate`, {
+      const response = await fetch(`${API_BASE_URL}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ job_id: jobId }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       })
       if (!response.ok) {
-        throw new Error(await parseErrorMessage(response, 'Failed to generate cover letter.'))
+        const message = await parseErrorMessage(response, fallbackError)
+        const retryAfter = response.headers.get('Retry-After')
+        if (response.status === 429 && retryAfter && !message.includes(retryAfter)) {
+          throw new Error(`${message} (Retry in ${retryAfter}s)`)
+        }
+        throw new Error(message)
       }
       return response.json()
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new Error('AI generation took too long. Please try again.')
+        throw new Error('AI generation timed out waiting for the server. Please try again in a moment.')
+      }
+      if (err instanceof TypeError) {
+        throw new Error(
+          'Unable to reach the AI service (the backend may be waking up or the connection was interrupted). Please wait a few seconds and try again.'
+        )
       }
       throw err
     } finally {
       clearTimeout(timeoutId)
     }
+  }
+
+  static async generateCoverLetter(jobId: string): Promise<CoverLetterRecord> {
+    return ApiService.postAiGeneration<CoverLetterRecord>(
+      '/career-tools/cover-letters/generate',
+      { job_id: jobId },
+      'Failed to generate cover letter.'
+    )
   }
 
   static async updateCoverLetter(id: string, content: string): Promise<CoverLetterRecord> {
@@ -555,28 +577,11 @@ export class ApiService {
   }
 
   static async generateInterviewSession(jobId: string): Promise<InterviewPrepSession> {
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 75000)
-    try {
-      const response = await fetch(`${API_BASE_URL}/career-tools/interviews/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ job_id: jobId }),
-        signal: controller.signal,
-      })
-      if (!response.ok) {
-        throw new Error(await parseErrorMessage(response, 'Failed to generate interview prep.'))
-      }
-      return response.json()
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new Error('AI generation took too long. Please try again.')
-      }
-      throw err
-    } finally {
-      clearTimeout(timeoutId)
-    }
+    return ApiService.postAiGeneration<InterviewPrepSession>(
+      '/career-tools/interviews/generate',
+      { job_id: jobId },
+      'Failed to generate interview prep.'
+    )
   }
 
   static async deleteInterviewSession(id: string): Promise<void> {

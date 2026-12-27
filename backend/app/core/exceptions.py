@@ -59,6 +59,7 @@ def register_exception_handlers(app) -> None:
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
             content={
                 "success": False,
                 "error": {

@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from typing import Any, Optional
 import httpx
@@ -10,15 +11,64 @@ from backend.app.core.logging import logger
 LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
 LLM_MAX_ATTEMPTS = 2
 LLM_RETRY_BACKOFF_SECONDS = 1.0
-TRANSIENT_HTTP_STATUSES = {429, 502, 503, 504}
+TRANSIENT_HTTP_STATUSES = {502, 503, 504}
 
 
 class AIProviderError(Exception):
     """Sanitized upstream AI provider error safe to surface to API callers."""
 
-    def __init__(self, message: str, status_code: int = 502) -> None:
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 502,
+        retry_after_seconds: Optional[int] = None,
+        quota_exhausted: bool = False,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
+        self.quota_exhausted = quota_exhausted
+
+
+def _extract_retry_after_seconds(resp: httpx.Response) -> Optional[int]:
+    raw_header = resp.headers.get("retry-after", "").strip()
+    if raw_header.isdigit():
+        return max(1, int(raw_header))
+    try:
+        payload = resp.json()
+    except Exception:
+        return None
+
+    details = payload.get("error", {}).get("details")
+    if isinstance(details, list):
+        for item in details:
+            if isinstance(item, dict) and isinstance(item.get("retryDelay"), str):
+                match = re.search(r"(\d+)", item["retryDelay"])
+                if match:
+                    return max(1, int(match.group(1)))
+    return None
+
+
+def _is_quota_exhausted_429(resp: httpx.Response) -> bool:
+    try:
+        body_text = resp.text.lower()
+    except Exception:
+        body_text = ""
+
+    indicators = (
+        "perday",
+        "daily",
+        "free_tier_requests",
+        "quota exceeded",
+        "insufficient_quota",
+        "billing",
+        "limit: 0",
+    )
+    if any(ind in body_text for ind in indicators):
+        return True
+
+    retry_after = _extract_retry_after_seconds(resp)
+    return retry_after is not None and retry_after > 10
 
 
 def _map_http_status_error(provider_label: str, exc: httpx.HTTPStatusError) -> AIProviderError:
@@ -29,9 +79,22 @@ def _map_http_status_error(provider_label: str, exc: httpx.HTTPStatusError) -> A
             status_code=503,
         )
     if code == 429:
+        retry_after = _extract_retry_after_seconds(exc.response)
+        quota_exhausted = _is_quota_exhausted_429(exc.response)
+        if quota_exhausted:
+            wait_hint = f" Retry in ~{retry_after}s." if retry_after else " Daily or tier quota may be exhausted."
+            return AIProviderError(
+                f"{provider_label} API quota exhausted.{wait_hint}",
+                status_code=429,
+                retry_after_seconds=retry_after or 60,
+                quota_exhausted=True,
+            )
+        wait_hint = f" Please wait {retry_after}s and try again." if retry_after else " Please wait a moment and try again."
         return AIProviderError(
-            f"{provider_label} rate limit exceeded. Please wait a moment and try again.",
+            f"{provider_label} rate limit exceeded.{wait_hint}",
             status_code=429,
+            retry_after_seconds=retry_after or 20,
+            quota_exhausted=False,
         )
     return AIProviderError(
         f"{provider_label} returned an upstream error (HTTP {code}).",
@@ -51,12 +114,14 @@ def _map_request_error(provider_label: str, exc: httpx.RequestError) -> AIProvid
     )
 
 
-def _get_retry_delay(resp: Optional[httpx.Response] = None) -> float:
-    if resp is not None:
-        raw_retry_after = resp.headers.get("retry-after", "").strip()
-        if raw_retry_after.isdigit():
-            return min(float(raw_retry_after), 3.0)
-    return LLM_RETRY_BACKOFF_SECONDS
+def _should_retry_429(resp: httpx.Response) -> Optional[float]:
+    """Only retry 429 once if it is a short transient rate-limit (<=5s) and not exhausted quota."""
+    if _is_quota_exhausted_429(resp):
+        return None
+    retry_after = _extract_retry_after_seconds(resp)
+    if retry_after is not None and retry_after > 5:
+        return None
+    return float(retry_after) if retry_after is not None else LLM_RETRY_BACKOFF_SECONDS
 
 
 async def _post_json_with_retry(
@@ -66,7 +131,7 @@ async def _post_json_with_retry(
     headers: dict[str, str],
     json_body: dict[str, Any],
 ) -> dict[str, Any]:
-    """Execute an upstream LLM POST with bounded retries, safe logging, and total-time cap."""
+    """Execute an upstream LLM POST with safe logging and bounded retries (never retrying exhausted quota)."""
     last_http_error: Optional[httpx.HTTPStatusError] = None
     last_req_error: Optional[httpx.RequestError] = None
 
@@ -90,9 +155,15 @@ async def _post_json_with_retry(
                 f"attempt={attempt} status={code} duration_ms={elapsed_ms}"
             )
             last_http_error = exc
-            if code in TRANSIENT_HTTP_STATUSES and attempt < LLM_MAX_ATTEMPTS:
-                await asyncio.sleep(_get_retry_delay(exc.response))
-                continue
+            if attempt < LLM_MAX_ATTEMPTS:
+                if code == 429:
+                    delay = _should_retry_429(exc.response)
+                    if delay is not None:
+                        await asyncio.sleep(delay)
+                        continue
+                elif code in TRANSIENT_HTTP_STATUSES:
+                    await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
+                    continue
             raise _map_http_status_error(provider_label, exc) from None
         except httpx.RequestError as exc:
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -102,7 +173,7 @@ async def _post_json_with_retry(
             )
             last_req_error = exc
             if attempt < LLM_MAX_ATTEMPTS:
-                await asyncio.sleep(_get_retry_delay())
+                await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
                 continue
             raise _map_request_error(provider_label, exc) from None
 
@@ -244,16 +315,72 @@ class AnthropicLLMProvider(BaseLLMProvider):
         return text
 
 
-def get_configured_llm_provider() -> tuple[Optional[BaseLLMProvider], Optional[str]]:
-    """Return the configured LLM provider (Gemini primary), or (None, None) if unconfigured."""
+def get_configured_llm_providers() -> list[tuple[BaseLLMProvider, str]]:
+    """Return configured LLM providers in priority order (never inventing keys)."""
     pref = settings.AI_PROVIDER.strip().lower()
     model = settings.AI_MODEL.strip()
 
-    if pref in ("gemini", "auto") and settings.GEMINI_API_KEY.strip():
-        return GeminiLLMProvider(settings.GEMINI_API_KEY.strip(), model), "gemini"
-    if pref in ("openai", "auto") and settings.OPENAI_API_KEY.strip():
-        return OpenAILLMProvider(settings.OPENAI_API_KEY.strip(), model), "openai"
-    if pref in ("anthropic", "auto") and settings.ANTHROPIC_API_KEY.strip():
-        return AnthropicLLMProvider(settings.ANTHROPIC_API_KEY.strip(), model), "anthropic"
+    available: dict[str, BaseLLMProvider] = {}
+    if settings.GEMINI_API_KEY.strip():
+        gemini_model = model if pref in ("gemini", "auto") else ""
+        available["gemini"] = GeminiLLMProvider(settings.GEMINI_API_KEY.strip(), gemini_model)
+    if settings.OPENAI_API_KEY.strip():
+        openai_model = model if pref == "openai" else ""
+        available["openai"] = OpenAILLMProvider(settings.OPENAI_API_KEY.strip(), openai_model)
+    if settings.ANTHROPIC_API_KEY.strip():
+        anthropic_model = model if pref == "anthropic" else ""
+        available["anthropic"] = AnthropicLLMProvider(settings.ANTHROPIC_API_KEY.strip(), anthropic_model)
 
-    return None, None
+    if not available:
+        return []
+
+    if pref in available:
+        order = [pref] + [name for name in ("gemini", "openai", "anthropic") if name != pref and name in available]
+    elif pref in ("gemini", "auto"):
+        order = [name for name in ("gemini", "openai", "anthropic") if name in available]
+    else:
+        return []
+
+    return [(available[name], name) for name in order]
+
+
+def get_configured_llm_provider() -> tuple[Optional[BaseLLMProvider], Optional[str]]:
+    """Return the primary configured LLM provider, or (None, None) if unconfigured."""
+    providers = get_configured_llm_providers()
+    if not providers:
+        return None, None
+    return providers[0]
+
+
+async def generate_with_fallback(
+    providers: list[tuple[BaseLLMProvider, str]],
+    prompt: str,
+    system_instruction: Optional[str] = None,
+    temperature: float = 0.3,
+    **kwargs: Any,
+) -> tuple[str, str]:
+    """Try configured providers in order; fall back only to other configured providers."""
+    last_error: Optional[AIProviderError] = None
+    for index, (provider, name) in enumerate(providers):
+        try:
+            text = await provider.generate_completion(
+                prompt=prompt,
+                system_instruction=system_instruction,
+                temperature=temperature,
+                **kwargs,
+            )
+            return text, name
+        except AIProviderError as exc:
+            last_error = exc
+            if index + 1 < len(providers):
+                next_name = providers[index + 1][1]
+                logger.warning(
+                    f"Primary AI provider '{name}' failed (status={exc.status_code}); "
+                    f"falling back to configured provider '{next_name}'."
+                )
+                continue
+            raise
+
+    if last_error is not None:
+        raise last_error
+    raise AIProviderError("No AI provider is configured.", status_code=503)

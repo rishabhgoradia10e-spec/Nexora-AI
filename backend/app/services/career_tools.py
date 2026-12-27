@@ -1,13 +1,20 @@
+import asyncio
 from collections import Counter
 from datetime import date, timedelta
 import json
 import re
+import time
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.app.ai.llm_provider import AIProviderError, get_configured_llm_provider
+from backend.app.ai.llm_provider import (
+    AIProviderError,
+    generate_with_fallback,
+    get_configured_llm_provider,
+    get_configured_llm_providers,
+)
 from backend.app.models.application import Application
 from backend.app.models.career_tools import (
     CoverLetter,
@@ -69,6 +76,55 @@ class ResourceNotFoundError(Exception):
     """Raised when a requested job, resume, or user-owned record does not exist."""
 
 
+_USER_GENERATION_LOCKS: dict[str, asyncio.Lock] = {}
+_USER_COOLDOWN_UNTIL: dict[str, tuple[float, str]] = {}
+
+
+def _get_user_lock(user_id: str) -> asyncio.Lock:
+    lock = _USER_GENERATION_LOCKS.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _USER_GENERATION_LOCKS[user_id] = lock
+    return lock
+
+
+def _check_user_cooldown(user_id: str) -> None:
+    entry = _USER_COOLDOWN_UNTIL.get(user_id)
+    if not entry:
+        return
+    until, reason = entry
+    remaining = int(until - time.monotonic())
+    if remaining > 0:
+        raise AIProviderError(
+            f"{reason} Please wait {remaining}s before trying again.",
+            status_code=429,
+            retry_after_seconds=remaining,
+        )
+    _USER_COOLDOWN_UNTIL.pop(user_id, None)
+
+
+def _record_user_cooldown(user_id: str, exc: AIProviderError) -> None:
+    if exc.status_code != 429:
+        return
+    wait_seconds = min(max(exc.retry_after_seconds or 30, 15), 120)
+    reason = "AI provider quota or rate limit reached."
+    _USER_COOLDOWN_UNTIL[user_id] = (time.monotonic() + wait_seconds, reason)
+
+
+def _resolve_providers():
+    primary, primary_name = get_configured_llm_provider()
+    if not primary or not primary_name:
+        raise AIConfigurationError(
+            "AI generation is unavailable because no AI provider API key is configured."
+        )
+    fallbacks = [
+        (prov, name)
+        for prov, name in get_configured_llm_providers()
+        if name != primary_name
+    ]
+    return [(primary, primary_name), *fallbacks]
+
+
 def _compact_text(raw: str, limit: int) -> str:
     return re.sub(r"\s+", " ", raw or "").strip()[:limit]
 
@@ -84,11 +140,8 @@ def _parse_json_object(raw_text: str) -> dict[str, Any]:
 async def generate_cover_letter_for_user(
     db: Session, user_id: str, job_id: str
 ) -> CoverLetter:
-    provider, provider_name = get_configured_llm_provider()
-    if not provider or not provider_name:
-        raise AIConfigurationError(
-            "AI generation is unavailable because no AI provider API key is configured."
-        )
+    providers = _resolve_providers()
+    _check_user_cooldown(user_id)
 
     resume = get_user_resume(db, user_id)
     if not resume:
@@ -117,12 +170,19 @@ async def generate_cover_letter_for_user(
         "Write a tailored 3-4 paragraph cover letter grounded strictly in the resume above."
     )
 
-    content = await provider.generate_completion(
-        prompt=prompt,
-        system_instruction=system_instruction,
-        temperature=0.3,
-        max_tokens=1000,
-    )
+    async with _get_user_lock(user_id):
+        _check_user_cooldown(user_id)
+        try:
+            content, provider_name = await generate_with_fallback(
+                providers=providers,
+                prompt=prompt,
+                system_instruction=system_instruction,
+                temperature=0.3,
+                max_tokens=1000,
+            )
+        except AIProviderError as exc:
+            _record_user_cooldown(user_id, exc)
+            raise
 
     record = CoverLetter(
         user_id=user_id,
@@ -184,11 +244,8 @@ def delete_cover_letter_for_user(
 async def generate_interview_prep_for_user(
     db: Session, user_id: str, job_id: str
 ) -> InterviewPrepSession:
-    provider, provider_name = get_configured_llm_provider()
-    if not provider or not provider_name:
-        raise AIConfigurationError(
-            "AI generation is unavailable because no AI provider API key is configured."
-        )
+    providers = _resolve_providers()
+    _check_user_cooldown(user_id)
 
     resume = get_user_resume(db, user_id)
     if not resume:
@@ -216,13 +273,21 @@ async def generate_interview_prep_for_user(
         "Generate 3 technical questions, 2 HR/behavioral questions, and 4 preparation tips in JSON."
     )
 
-    raw = await provider.generate_completion(
-        prompt=prompt,
-        system_instruction=system_instruction,
-        temperature=0.3,
-        max_tokens=1400,
-        response_mime_type="application/json",
-    )
+    async with _get_user_lock(user_id):
+        _check_user_cooldown(user_id)
+        try:
+            raw, provider_name = await generate_with_fallback(
+                providers=providers,
+                prompt=prompt,
+                system_instruction=system_instruction,
+                temperature=0.3,
+                max_tokens=1400,
+                response_mime_type="application/json",
+            )
+        except AIProviderError as exc:
+            _record_user_cooldown(user_id, exc)
+            raise
+
     try:
         parsed = _parse_json_object(raw)
     except (json.JSONDecodeError, ValueError, TypeError) as exc:

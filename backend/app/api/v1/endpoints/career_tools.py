@@ -81,8 +81,13 @@ async def generate_cover_letter(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     except AIProviderError as exc:
+        headers = (
+            {"Retry-After": str(exc.retry_after_seconds)}
+            if exc.retry_after_seconds
+            else None
+        )
         raise HTTPException(
-            status_code=exc.status_code, detail=str(exc)
+            status_code=exc.status_code, detail=str(exc), headers=headers
         ) from exc
     except ResourceNotFoundError as exc:
         raise HTTPException(
@@ -153,8 +158,13 @@ async def generate_interview_session(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     except AIProviderError as exc:
+        headers = (
+            {"Retry-After": str(exc.retry_after_seconds)}
+            if exc.retry_after_seconds
+            else None
+        )
         raise HTTPException(
-            status_code=exc.status_code, detail=str(exc)
+            status_code=exc.status_code, detail=str(exc), headers=headers
         ) from exc
     except ResourceNotFoundError as exc:
         raise HTTPException(

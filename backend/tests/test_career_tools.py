@@ -659,3 +659,137 @@ def test_gemini_intermittent_429_recovers_and_25_disables_thinking(
         err_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
         assert err_resp.status_code == 429
         assert "rate-limit-test-key" not in err_resp.text
+
+
+def test_quota_exhaustion_cooldown_network_error_and_configured_fallback(
+    monkeypatch, cleanup_test_records
+):
+    import httpx
+    from backend.app.ai import llm_provider
+    from backend.app.services import career_tools as career_tools_service
+
+    created_emails, created_job_ids = cleanup_test_records
+    email = _unique_email("gemini-fallback")
+    created_emails.append(email)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "AI_MODEL", "gemini-2.0-flash")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "quota-gemini-key")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+    career_tools_service._USER_COOLDOWN_UNTIL.clear()
+
+    class _FakeQuota429Resp:
+        status_code = 429
+        headers = {}
+        text = '{"error":{"code":429,"message":"Quota exceeded for quota metric GenerateContentRequestsPerDay"}}'
+
+        def json(self):
+            return {
+                "error": {
+                    "code": 429,
+                    "message": "Quota exceeded for quota metric GenerateContentRequestsPerDay",
+                }
+            }
+
+        def raise_for_status(self):
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com")
+            raise httpx.HTTPStatusError(
+                "429",
+                request=req,
+                response=httpx.Response(429, request=req, text=self.text),
+            )
+
+    class _FakeOpenAIOkResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "Dear Team, generated via OpenAI fallback."
+                        }
+                    }
+                ]
+            }
+
+    calls = {"gemini": 0, "openai": 0}
+
+    async def fake_post_router(self, url, headers=None, json=None, **kwargs):
+        if "generativelanguage.googleapis.com" in url:
+            calls["gemini"] += 1
+            return _FakeQuota429Resp()
+        if "api.openai.com" in url:
+            calls["openai"] += 1
+            return _FakeOpenAIOkResp()
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    with _register_client(email, "Fallback Tester") as client:
+        upload = client.post(
+            f"{MATCH_PREFIX}/resume",
+            files={
+                "file": (
+                    "resume.docx",
+                    _build_docx_bytes("Engineer with Python, FastAPI, PostgreSQL"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+
+        job_resp = client.post(
+            JOBS_PREFIX,
+            json={
+                "title": "Backend Engineer",
+                "company": "QuotaTest Corp",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "workplace_type": "Remote",
+                "experience_level": "Senior",
+                "description": "FastAPI and PostgreSQL systems.",
+                "requirements": ["Python", "FastAPI"],
+            },
+        )
+        assert job_resp.status_code == 201, job_resp.text
+        job_id = job_resp.json()["id"]
+        created_job_ids.append(job_id)
+
+        # 1. Exhausted daily quota with no fallback configured: must NOT retry (1 Gemini call) and sets cooldown
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_router)
+        first_err = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert first_err.status_code == 429
+        assert calls["gemini"] == 1
+        assert calls["openai"] == 0
+        assert "quota exhausted" in first_err.text.lower()
+        assert first_err.headers.get("retry-after") is not None
+        assert "quota-gemini-key" not in first_err.text
+
+        # 2. Immediate second call hits local per-user cooldown without calling Gemini again
+        second_err = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert second_err.status_code == 429
+        assert calls["gemini"] == 1
+        assert "wait" in second_err.text.lower()
+
+        # 3. Clear cooldown and enable configured OpenAI fallback -> succeeds via OpenAI
+        career_tools_service._USER_COOLDOWN_UNTIL.clear()
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "fallback-openai-key")
+        fallback_ok = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert fallback_ok.status_code == 201, fallback_ok.text
+        assert fallback_ok.json()["provider"] == "openai"
+        assert "OpenAI fallback" in fallback_ok.json()["content"]
+        assert calls["openai"] == 1
+
+        # 4. Network failure across all providers returns clean 502 without leaking keys
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+
+        async def fake_connect_error(self, url, headers=None, json=None, **kwargs):
+            raise httpx.ConnectError("Network unreachable")
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_connect_error)
+        net_err = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert net_err.status_code == 502
+        assert "unable to connect" in net_err.text.lower()
+        assert "quota-gemini-key" not in net_err.text
