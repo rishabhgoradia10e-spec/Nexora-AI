@@ -76,6 +76,7 @@ export const CoverLettersPage: React.FC = () => {
   }, [activeLetter])
 
   const handleGenerate = async (jobIdToUse?: string) => {
+    if (generating) return
     const targetJobId = jobIdToUse || selectedJobId
     if (!targetJobId) return
     setGenerating(true)

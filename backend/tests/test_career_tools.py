@@ -569,3 +569,93 @@ def test_gemini_transient_timeout_recovers_and_persistent_timeout_returns_504(
         assert attempts["count"] == llm_provider.LLM_MAX_ATTEMPTS
         assert "timed out" in timeout_resp.text.lower()
         assert "timeout-test-gemini-key" not in timeout_resp.text
+
+
+def test_gemini_intermittent_429_recovers_and_25_disables_thinking(
+    monkeypatch, cleanup_test_records
+):
+    import httpx
+    from backend.app.ai import llm_provider
+
+    created_emails, created_job_ids = cleanup_test_records
+    email = _unique_email("gemini-429")
+    created_emails.append(email)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "AI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "rate-limit-test-key")
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+
+    class _Fake429Resp:
+        status_code = 429
+        headers = {"retry-after": "0"}
+
+        def raise_for_status(self):
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com")
+            raise httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
+
+    class _FakeOkResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": "Generated after 429 retry."}]}}
+                ]
+            }
+
+    state = {"count": 0, "last_body": None}
+
+    async def fake_rate_limited_once(self, url, headers=None, json=None, **kwargs):
+        state["count"] += 1
+        state["last_body"] = json
+        if state["count"] == 1:
+            return _Fake429Resp()
+        return _FakeOkResp()
+
+    with _register_client(email, "Rate Limit Tester") as client:
+        upload = client.post(
+            f"{MATCH_PREFIX}/resume",
+            files={
+                "file": (
+                    "resume.docx",
+                    _build_docx_bytes("Engineer with Python and PostgreSQL"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+
+        job_resp = client.post(
+            JOBS_PREFIX,
+            json={
+                "title": "Platform Engineer",
+                "company": "LimitCorp",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "workplace_type": "Remote",
+                "experience_level": "Senior",
+                "description": "Python and PostgreSQL systems.",
+                "requirements": ["Python", "PostgreSQL"],
+            },
+        )
+        assert job_resp.status_code == 201, job_resp.text
+        job_id = job_resp.json()["id"]
+        created_job_ids.append(job_id)
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_rate_limited_once)
+        ok_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert ok_resp.status_code == 201, ok_resp.text
+        assert state["count"] == 2
+        assert state["last_body"]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+        assert "Generated after 429 retry." in ok_resp.json()["content"]
+
+        # Persistent 429 returns 429 cleanly without leaking secret
+        async def fake_always_429(self, url, headers=None, json=None, **kwargs):
+            return _Fake429Resp()
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_always_429)
+        err_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert err_resp.status_code == 429
+        assert "rate-limit-test-key" not in err_resp.text

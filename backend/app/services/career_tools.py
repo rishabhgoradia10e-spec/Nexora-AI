@@ -69,6 +69,10 @@ class ResourceNotFoundError(Exception):
     """Raised when a requested job, resume, or user-owned record does not exist."""
 
 
+def _compact_text(raw: str, limit: int) -> str:
+    return re.sub(r"\s+", " ", raw or "").strip()[:limit]
+
+
 def _parse_json_object(raw_text: str) -> dict[str, Any]:
     cleaned = raw_text.strip()
     match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, flags=re.DOTALL)
@@ -104,12 +108,12 @@ async def generate_cover_letter_for_user(
         f"Candidate Skills: {', '.join(skills)}\n"
         f"Candidate Experience Level: {resume.detected_level}"
         + (f" ({resume.experience_years} years)" if resume.experience_years is not None else "")
-        + f"\nCandidate Resume Text:\n{resume.extracted_text[:4000]}\n\n"
+        + f"\nCandidate Resume Text:\n{_compact_text(resume.extracted_text, 2800)}\n\n"
         f"Target Role: {job.title}\n"
         f"Company: {job.company}\n"
         f"Location: {job.location}\n"
         f"Job Requirements: {', '.join(job.requirements or [])}\n"
-        f"Job Description:\n{job.description[:3000]}\n\n"
+        f"Job Description:\n{_compact_text(job.description, 2000)}\n\n"
         "Write a tailored 3-4 paragraph cover letter grounded strictly in the resume above."
     )
 
@@ -204,11 +208,11 @@ async def generate_interview_prep_for_user(
     )
     prompt = (
         f"Candidate Skills: {', '.join(skills)}\n"
-        f"Resume Text:\n{resume.extracted_text[:3500]}\n\n"
+        f"Resume Text:\n{_compact_text(resume.extracted_text, 2500)}\n\n"
         f"Target Role: {job.title} at {job.company}\n"
         f"Experience Level: {job.experience_level}\n"
         f"Requirements: {', '.join(job.requirements or [])}\n"
-        f"Job Description:\n{job.description[:2500]}\n\n"
+        f"Job Description:\n{_compact_text(job.description, 1800)}\n\n"
         "Generate 3 technical questions, 2 HR/behavioral questions, and 4 preparation tips in JSON."
     )
 

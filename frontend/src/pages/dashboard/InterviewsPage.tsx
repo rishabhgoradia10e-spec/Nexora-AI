@@ -65,7 +65,7 @@ export const InterviewsPage: React.FC = () => {
   }, [loadData])
 
   const handleGenerate = async () => {
-    if (!selectedJobId) return
+    if (generating || !selectedJobId) return
     setGenerating(true)
     setError(null)
     try {

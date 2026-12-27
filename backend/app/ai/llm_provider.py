@@ -1,14 +1,16 @@
 import asyncio
+import time
 from typing import Any, Optional
 import httpx
 
 from backend.app.ai.base import BaseLLMProvider
 from backend.app.core.config import settings
+from backend.app.core.logging import logger
 
-LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
 LLM_MAX_ATTEMPTS = 2
-LLM_RETRY_BACKOFF_SECONDS = 0.5
-TRANSIENT_HTTP_STATUSES = {502, 503, 504}
+LLM_RETRY_BACKOFF_SECONDS = 1.0
+TRANSIENT_HTTP_STATUSES = {429, 502, 503, 504}
 
 
 class AIProviderError(Exception):
@@ -28,7 +30,7 @@ def _map_http_status_error(provider_label: str, exc: httpx.HTTPStatusError) -> A
         )
     if code == 429:
         return AIProviderError(
-            f"{provider_label} rate limit exceeded. Please try again shortly.",
+            f"{provider_label} rate limit exceeded. Please wait a moment and try again.",
             status_code=429,
         )
     return AIProviderError(
@@ -49,32 +51,58 @@ def _map_request_error(provider_label: str, exc: httpx.RequestError) -> AIProvid
     )
 
 
+def _get_retry_delay(resp: Optional[httpx.Response] = None) -> float:
+    if resp is not None:
+        raw_retry_after = resp.headers.get("retry-after", "").strip()
+        if raw_retry_after.isdigit():
+            return min(float(raw_retry_after), 3.0)
+    return LLM_RETRY_BACKOFF_SECONDS
+
+
 async def _post_json_with_retry(
     provider_label: str,
+    model: str,
     url: str,
     headers: dict[str, str],
     json_body: dict[str, Any],
 ) -> dict[str, Any]:
-    """Execute an upstream LLM POST with granular timeouts and 1 bounded retry."""
+    """Execute an upstream LLM POST with bounded retries, safe logging, and total-time cap."""
     last_http_error: Optional[httpx.HTTPStatusError] = None
     last_req_error: Optional[httpx.RequestError] = None
 
     for attempt in range(1, LLM_MAX_ATTEMPTS + 1):
+        started = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=LLM_HTTP_TIMEOUT) as client:
                 resp = await client.post(url, headers=headers, json=json_body)
                 resp.raise_for_status()
+                elapsed_ms = int((time.perf_counter() - started) * 1000)
+                logger.info(
+                    f"LLM request succeeded: provider={provider_label} model={model} "
+                    f"attempt={attempt} duration_ms={elapsed_ms}"
+                )
                 return resp.json()
         except httpx.HTTPStatusError as exc:
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            code = exc.response.status_code
+            logger.warning(
+                f"LLM HTTP error: provider={provider_label} model={model} "
+                f"attempt={attempt} status={code} duration_ms={elapsed_ms}"
+            )
             last_http_error = exc
-            if exc.response.status_code in TRANSIENT_HTTP_STATUSES and attempt < LLM_MAX_ATTEMPTS:
-                await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
+            if code in TRANSIENT_HTTP_STATUSES and attempt < LLM_MAX_ATTEMPTS:
+                await asyncio.sleep(_get_retry_delay(exc.response))
                 continue
             raise _map_http_status_error(provider_label, exc) from None
         except httpx.RequestError as exc:
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            logger.warning(
+                f"LLM request error: provider={provider_label} model={model} "
+                f"attempt={attempt} error_type={type(exc).__name__} duration_ms={elapsed_ms}"
+            )
             last_req_error = exc
             if attempt < LLM_MAX_ATTEMPTS:
-                await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
+                await asyncio.sleep(_get_retry_delay())
                 continue
             raise _map_request_error(provider_label, exc) from None
 
@@ -107,6 +135,8 @@ class GeminiLLMProvider(BaseLLMProvider):
             "temperature": temperature,
             "maxOutputTokens": int(kwargs.get("max_tokens", 1200)),
         }
+        if "2.5" in self.model:
+            generation_config["thinkingConfig"] = {"thinkingBudget": 0}
         response_mime_type = kwargs.get("response_mime_type")
         if response_mime_type:
             generation_config["responseMimeType"] = str(response_mime_type)
@@ -120,6 +150,7 @@ class GeminiLLMProvider(BaseLLMProvider):
 
         data = await _post_json_with_retry(
             provider_label="Gemini",
+            model=self.model,
             url=url,
             headers={"x-goog-api-key": self.api_key},
             json_body=body,
@@ -154,6 +185,7 @@ class OpenAILLMProvider(BaseLLMProvider):
 
         data = await _post_json_with_retry(
             provider_label="OpenAI",
+            model=self.model,
             url="https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
             json_body={
@@ -196,6 +228,7 @@ class AnthropicLLMProvider(BaseLLMProvider):
 
         data = await _post_json_with_retry(
             provider_label="Anthropic",
+            model=self.model,
             url="https://api.anthropic.com/v1/messages",
             headers={
                 "x-api-key": self.api_key,
