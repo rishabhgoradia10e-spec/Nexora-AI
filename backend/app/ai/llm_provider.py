@@ -1,8 +1,14 @@
+import asyncio
 from typing import Any, Optional
 import httpx
 
 from backend.app.ai.base import BaseLLMProvider
 from backend.app.core.config import settings
+
+LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+LLM_MAX_ATTEMPTS = 2
+LLM_RETRY_BACKOFF_SECONDS = 0.5
+TRANSIENT_HTTP_STATUSES = {502, 503, 504}
 
 
 class AIProviderError(Exception):
@@ -43,6 +49,42 @@ def _map_request_error(provider_label: str, exc: httpx.RequestError) -> AIProvid
     )
 
 
+async def _post_json_with_retry(
+    provider_label: str,
+    url: str,
+    headers: dict[str, str],
+    json_body: dict[str, Any],
+) -> dict[str, Any]:
+    """Execute an upstream LLM POST with granular timeouts and 1 bounded retry."""
+    last_http_error: Optional[httpx.HTTPStatusError] = None
+    last_req_error: Optional[httpx.RequestError] = None
+
+    for attempt in range(1, LLM_MAX_ATTEMPTS + 1):
+        try:
+            async with httpx.AsyncClient(timeout=LLM_HTTP_TIMEOUT) as client:
+                resp = await client.post(url, headers=headers, json=json_body)
+                resp.raise_for_status()
+                return resp.json()
+        except httpx.HTTPStatusError as exc:
+            last_http_error = exc
+            if exc.response.status_code in TRANSIENT_HTTP_STATUSES and attempt < LLM_MAX_ATTEMPTS:
+                await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
+                continue
+            raise _map_http_status_error(provider_label, exc) from None
+        except httpx.RequestError as exc:
+            last_req_error = exc
+            if attempt < LLM_MAX_ATTEMPTS:
+                await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
+                continue
+            raise _map_request_error(provider_label, exc) from None
+
+    if last_http_error is not None:
+        raise _map_http_status_error(provider_label, last_http_error) from None
+    if last_req_error is not None:
+        raise _map_request_error(provider_label, last_req_error) from None
+    raise AIProviderError(f"{provider_label} request failed.", status_code=502)
+
+
 class GeminiLLMProvider(BaseLLMProvider):
     """Google Gemini REST API provider (uses x-goog-api-key header, never URL query params)."""
 
@@ -61,26 +103,27 @@ class GeminiLLMProvider(BaseLLMProvider):
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
         )
+        generation_config: dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": int(kwargs.get("max_tokens", 1200)),
+        }
+        response_mime_type = kwargs.get("response_mime_type")
+        if response_mime_type:
+            generation_config["responseMimeType"] = str(response_mime_type)
+
         body: dict[str, Any] = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature},
+            "generationConfig": generation_config,
         }
         if system_instruction:
             body["systemInstruction"] = {"parts": [{"text": system_instruction}]}
 
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    url,
-                    headers={"x-goog-api-key": self.api_key},
-                    json=body,
-                )
-                resp.raise_for_status()
-                data = resp.json()
-        except httpx.HTTPStatusError as exc:
-            raise _map_http_status_error("Gemini", exc) from None
-        except httpx.RequestError as exc:
-            raise _map_request_error("Gemini", exc) from None
+        data = await _post_json_with_retry(
+            provider_label="Gemini",
+            url=url,
+            headers={"x-goog-api-key": self.api_key},
+            json_body=body,
+        )
 
         candidates = data.get("candidates") or []
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
@@ -109,19 +152,17 @@ class OpenAILLMProvider(BaseLLMProvider):
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
 
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {self.api_key}"},
-                    json={"model": self.model, "messages": messages, "temperature": temperature},
-                )
-                resp.raise_for_status()
-                data = resp.json()
-        except httpx.HTTPStatusError as exc:
-            raise _map_http_status_error("OpenAI", exc) from None
-        except httpx.RequestError as exc:
-            raise _map_request_error("OpenAI", exc) from None
+        data = await _post_json_with_retry(
+            provider_label="OpenAI",
+            url="https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json_body={
+                "model": self.model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": int(kwargs.get("max_tokens", 1200)),
+            },
+        )
 
         choices = data.get("choices") or []
         text = choices[0]["message"]["content"].strip() if choices else ""
@@ -146,29 +187,22 @@ class AnthropicLLMProvider(BaseLLMProvider):
     ) -> str:
         body: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": 1500,
+            "max_tokens": int(kwargs.get("max_tokens", 1500)),
             "temperature": temperature,
             "messages": [{"role": "user", "content": prompt}],
         }
         if system_instruction:
             body["system"] = system_instruction
 
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    "https://api.anthropic.com/v1/messages",
-                    headers={
-                        "x-api-key": self.api_key,
-                        "anthropic-version": "2023-06-01",
-                    },
-                    json=body,
-                )
-                resp.raise_for_status()
-                data = resp.json()
-        except httpx.HTTPStatusError as exc:
-            raise _map_http_status_error("Anthropic", exc) from None
-        except httpx.RequestError as exc:
-            raise _map_request_error("Anthropic", exc) from None
+        data = await _post_json_with_retry(
+            provider_label="Anthropic",
+            url="https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            json_body=body,
+        )
 
         blocks = data.get("content") or []
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()

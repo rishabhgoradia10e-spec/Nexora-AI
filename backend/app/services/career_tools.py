@@ -114,7 +114,10 @@ async def generate_cover_letter_for_user(
     )
 
     content = await provider.generate_completion(
-        prompt=prompt, system_instruction=system_instruction, temperature=0.3
+        prompt=prompt,
+        system_instruction=system_instruction,
+        temperature=0.3,
+        max_tokens=1000,
     )
 
     record = CoverLetter(
@@ -210,7 +213,11 @@ async def generate_interview_prep_for_user(
     )
 
     raw = await provider.generate_completion(
-        prompt=prompt, system_instruction=system_instruction, temperature=0.3
+        prompt=prompt,
+        system_instruction=system_instruction,
+        temperature=0.3,
+        max_tokens=1400,
+        response_mime_type="application/json",
     )
     try:
         parsed = _parse_json_object(raw)

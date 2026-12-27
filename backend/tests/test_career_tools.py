@@ -483,3 +483,89 @@ def test_cover_letter_and_interview_with_gemini_provider_and_invalid_key_handlin
         err_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
         assert err_resp.status_code == 503
         assert "test-only-gemini-key" not in err_resp.text
+
+
+def test_gemini_transient_timeout_recovers_and_persistent_timeout_returns_504(
+    monkeypatch, cleanup_test_records
+):
+    import httpx
+    from backend.app.ai import llm_provider
+
+    created_emails, created_job_ids = cleanup_test_records
+    email = _unique_email("gemini-timeout")
+    created_emails.append(email)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "timeout-test-gemini-key")
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+
+    class _FakeOkResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": "Recovered after transient timeout."}]}}
+                ]
+            }
+
+    attempts = {"count": 0}
+
+    async def fake_flaky_post(self, url, headers=None, json=None, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise httpx.ReadTimeout("Simulated transient read timeout")
+        return _FakeOkResp()
+
+    with _register_client(email, "Timeout Tester") as client:
+        upload = client.post(
+            f"{MATCH_PREFIX}/resume",
+            files={
+                "file": (
+                    "resume.docx",
+                    _build_docx_bytes("Backend Engineer with Python and FastAPI"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+
+        job_resp = client.post(
+            JOBS_PREFIX,
+            json={
+                "title": "Python Engineer",
+                "company": "RetryCorp",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "workplace_type": "Remote",
+                "experience_level": "Mid",
+                "description": "FastAPI backend engineering.",
+                "requirements": ["Python", "FastAPI"],
+            },
+        )
+        assert job_resp.status_code == 201, job_resp.text
+        job_id = job_resp.json()["id"]
+        created_job_ids.append(job_id)
+
+        # Transient timeout on attempt 1 recovers on attempt 2
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_flaky_post)
+        ok_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert ok_resp.status_code == 201, ok_resp.text
+        assert attempts["count"] == 2
+        assert "Recovered after transient timeout." in ok_resp.json()["content"]
+
+        # Persistent timeout across all bounded attempts returns 504 without leaking secret
+        attempts["count"] = 0
+
+        async def fake_always_timeout(self, url, headers=None, json=None, **kwargs):
+            attempts["count"] += 1
+            raise httpx.ReadTimeout("Simulated persistent read timeout")
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_always_timeout)
+        timeout_resp = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert timeout_resp.status_code == 504
+        assert attempts["count"] == llm_provider.LLM_MAX_ATTEMPTS
+        assert "timed out" in timeout_resp.text.lower()
+        assert "timeout-test-gemini-key" not in timeout_resp.text
