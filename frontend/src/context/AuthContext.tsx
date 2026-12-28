@@ -11,7 +11,8 @@ interface AuthContextType {
     fullName: string,
     email: string,
     password: string,
-    targetRole?: string
+    targetRole?: string,
+    acceptTerms?: boolean
   ) => Promise<void>
   logout: () => Promise<void>
   updateProfile: (updated: Partial<UserProfile>) => Promise<UserProfile>
@@ -94,9 +95,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     fullName: string,
     email: string,
     password: string,
-    targetRole?: string
+    targetRole?: string,
+    acceptTerms = true
   ): Promise<void> => {
-    const authUser = await ApiService.register(fullName, email, password)
+    const authUser = await ApiService.register(fullName, email, password, acceptTerms)
     const verifiedUser = await ApiService.getCurrentUser()
     if (!verifiedUser) {
       setUser(mapAuthUserToEmptyProfile(authUser))

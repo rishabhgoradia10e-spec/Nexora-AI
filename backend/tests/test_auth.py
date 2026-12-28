@@ -230,3 +230,37 @@ def test_local_http_development_cookie_attributes(cleanup_test_users):
         assert "secure" not in set_cookie
         assert "path=/" in set_cookie
         assert client.get(f"{API_PREFIX}/me").status_code == 200
+
+
+def test_registration_requires_legal_consent_and_persists_timestamps(cleanup_test_users):
+    email_rejected = _unique_email()
+    email_accepted = _unique_email()
+    cleanup_test_users.extend([email_rejected, email_accepted])
+
+    with TestClient(app, base_url="https://testserver") as client:
+        rejected = client.post(
+            f"{API_PREFIX}/register",
+            json={
+                "full_name": "No Consent",
+                "email": email_rejected,
+                "password": "StrongPassword123!",
+                "accept_terms": False,
+            },
+        )
+        assert rejected.status_code == 422
+
+        accepted = client.post(
+            f"{API_PREFIX}/register",
+            json={
+                "full_name": "Consented User",
+                "email": email_accepted,
+                "password": "StrongPassword123!",
+                "accept_terms": True,
+                "legal_version": "2026-12-28",
+            },
+        )
+        assert accepted.status_code == 201, accepted.text
+        data = accepted.json()
+        assert data["terms_accepted_at"] is not None
+        assert data["privacy_accepted_at"] is not None
+        assert data["legal_version"] == "2026-12-28"

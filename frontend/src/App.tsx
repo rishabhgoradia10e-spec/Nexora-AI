@@ -14,6 +14,8 @@ import { CareerAnalyticsPage } from './pages/dashboard/CareerAnalyticsPage'
 import { SettingsPage } from './pages/dashboard/SettingsPage'
 import { CoverLettersPage } from './pages/dashboard/CoverLettersPage'
 import { UserProfilePage } from './pages/profile/UserProfilePage'
+import { PrivacyPolicyPage } from './pages/legal/PrivacyPolicyPage'
+import { TermsAndConditionsPage } from './pages/legal/TermsAndConditionsPage'
 import { RequireAuth } from './components/common/RequireAuth'
 
 export const App: React.FC = () => {
@@ -23,6 +25,8 @@ export const App: React.FC = () => {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms-and-conditions" element={<TermsAndConditionsPage />} />
 
       {/* Main SaaS Dashboard */}
       <Route

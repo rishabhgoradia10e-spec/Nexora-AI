@@ -88,8 +88,15 @@ export const Footer: React.FC = () => {
 
         <div className="mt-12 pt-6 border-t border-[#1A2946] flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
           <p>&copy; {new Date().getFullYear()} Nexora AI. All rights reserved.</p>
-          <div className="flex items-center space-x-1">
-            <span>Built with precision for ambitious professionals</span>
+          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+            <Link to="/privacy-policy" className="hover:text-cyan-400 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/terms-and-conditions" className="hover:text-cyan-400 transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <span className="hidden sm:inline text-slate-600">&bull;</span>
+            <span className="hidden sm:inline">Built with precision for ambitious professionals</span>
           </div>
         </div>
       </div>

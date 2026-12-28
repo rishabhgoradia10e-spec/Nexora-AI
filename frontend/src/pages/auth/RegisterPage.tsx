@@ -43,13 +43,13 @@ export const RegisterPage: React.FC = () => {
       return
     }
     if (!agreed) {
-      setError('Please accept the Terms of Service & Privacy Policy.')
+      setError('Please accept the Terms & Conditions and acknowledge the Privacy Policy.')
       return
     }
 
     setLoading(true)
     try {
-      await register(trimmedName, trimmedEmail, password, targetRole)
+      await register(trimmedName, trimmedEmail, password, targetRole, agreed)
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed. Please retry.')
@@ -120,16 +120,31 @@ export const RegisterPage: React.FC = () => {
             required
           />
 
-          <div className="flex items-center space-x-2 pt-1">
+          <div className="flex items-start space-x-2.5 pt-1">
             <input
               type="checkbox"
               id="terms"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="rounded bg-[#070B14] border-[#1E2D4A] text-cyan-500 focus:ring-cyan-500/20"
+              required
+              className="mt-0.5 rounded bg-[#070B14] border-[#1E2D4A] text-cyan-500 focus:ring-cyan-500/20"
             />
-            <label htmlFor="terms" className="text-xs text-slate-400">
-              I agree to the Terms of Service & Privacy Policy
+            <label htmlFor="terms" className="text-xs text-slate-400 leading-relaxed">
+              I agree to the{' '}
+              <Link
+                to="/terms-and-conditions"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+              >
+                Terms &amp; Conditions
+              </Link>{' '}
+              and acknowledge the{' '}
+              <Link
+                to="/privacy-policy"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+              >
+                Privacy Policy
+              </Link>
+              .
             </label>
           </div>
 

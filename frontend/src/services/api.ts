@@ -117,7 +117,8 @@ export class ApiService {
   static async register(
     fullName: string,
     email: string,
-    password: string
+    password: string,
+    acceptTerms = true
   ): Promise<AuthUserResponse> {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
@@ -130,6 +131,8 @@ export class ApiService {
         full_name: fullName,
         email,
         password,
+        accept_terms: acceptTerms,
+        legal_version: '2026-12-28',
       }),
     })
 

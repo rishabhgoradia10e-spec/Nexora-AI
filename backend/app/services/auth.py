@@ -1,9 +1,10 @@
+from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.auth.security import hash_password, verify_password
 from backend.app.models.user import User
-from backend.app.schemas.user import UserRegister
+from backend.app.schemas.user import CURRENT_LEGAL_VERSION, UserRegister
 
 
 def get_user_by_email(db: Session, email: str) -> User | None:
@@ -18,12 +19,16 @@ def get_user_by_id(db: Session, user_id: str) -> User | None:
 
 
 def create_user(db: Session, payload: UserRegister) -> User:
-    """Create a new user with a securely hashed password."""
+    """Create a new user with a securely hashed password and recorded legal consent."""
+    now = datetime.now(timezone.utc)
     user = User(
         full_name=payload.full_name,
         email=payload.email,
         hashed_password=hash_password(payload.password),
         is_active=True,
+        terms_accepted_at=now if payload.accept_terms else None,
+        privacy_accepted_at=now if payload.accept_terms else None,
+        legal_version=(payload.legal_version or CURRENT_LEGAL_VERSION) if payload.accept_terms else None,
     )
     db.add(user)
     db.commit()

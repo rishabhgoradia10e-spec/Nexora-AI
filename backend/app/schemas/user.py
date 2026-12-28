@@ -1,8 +1,10 @@
 import re
 from datetime import datetime
+from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+CURRENT_LEGAL_VERSION = "2026-12-28"
 
 
 def _validate_email(value: str) -> str:
@@ -18,6 +20,8 @@ class UserRegister(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=255)
     email: str = Field(..., min_length=5, max_length=255)
     password: str = Field(..., min_length=8, max_length=128)
+    accept_terms: bool = Field(default=True)
+    legal_version: Optional[str] = Field(default=CURRENT_LEGAL_VERSION, max_length=32)
 
     @field_validator("full_name")
     @classmethod
@@ -31,6 +35,13 @@ class UserRegister(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         return _validate_email(v)
+
+    @field_validator("accept_terms")
+    @classmethod
+    def validate_accept_terms(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must accept the Terms & Conditions and Privacy Policy to register.")
+        return v
 
 
 class UserLogin(BaseModel):
@@ -52,6 +63,9 @@ class UserResponse(BaseModel):
     full_name: str
     email: str
     is_active: bool
+    terms_accepted_at: Optional[datetime] = None
+    privacy_accepted_at: Optional[datetime] = None
+    legal_version: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
