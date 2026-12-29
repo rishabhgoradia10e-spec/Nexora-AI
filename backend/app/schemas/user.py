@@ -1,7 +1,7 @@
 import re
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 CURRENT_LEGAL_VERSION = "2026-12-28"
@@ -21,6 +21,7 @@ class UserRegister(BaseModel):
     email: str = Field(..., min_length=5, max_length=255)
     password: str = Field(..., min_length=8, max_length=128)
     accept_terms: bool = Field(default=True)
+    acknowledge_privacy: bool = Field(default=True)
     legal_version: Optional[str] = Field(default=CURRENT_LEGAL_VERSION, max_length=32)
 
     @field_validator("full_name")
@@ -40,7 +41,35 @@ class UserRegister(BaseModel):
     @classmethod
     def validate_accept_terms(cls, v: bool) -> bool:
         if not v:
-            raise ValueError("You must accept the Terms & Conditions and Privacy Policy to register.")
+            raise ValueError("You must accept the Terms & Conditions to register.")
+        return v
+
+    @field_validator("acknowledge_privacy")
+    @classmethod
+    def validate_acknowledge_privacy(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must acknowledge the Privacy Policy to register.")
+        return v
+
+
+class AcceptLegalRequest(BaseModel):
+    """Schema for existing users to accept updated Terms & Conditions and acknowledge Privacy Policy."""
+
+    accept_terms: bool
+    acknowledge_privacy: bool
+
+    @field_validator("accept_terms")
+    @classmethod
+    def validate_accept_terms(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must accept the updated Terms & Conditions.")
+        return v
+
+    @field_validator("acknowledge_privacy")
+    @classmethod
+    def validate_acknowledge_privacy(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must acknowledge the updated Privacy Policy.")
         return v
 
 
@@ -64,9 +93,15 @@ class UserResponse(BaseModel):
     email: str
     is_active: bool
     terms_accepted_at: Optional[datetime] = None
+    # Records timestamp of Privacy Policy acknowledgement (column name preserved for migration compatibility)
     privacy_accepted_at: Optional[datetime] = None
     legal_version: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def requires_legal_reacceptance(self) -> bool:
+        return self.legal_version != CURRENT_LEGAL_VERSION or self.terms_accepted_at is None
 
     model_config = ConfigDict(from_attributes=True)

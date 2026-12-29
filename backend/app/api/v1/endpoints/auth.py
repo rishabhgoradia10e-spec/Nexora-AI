@@ -6,8 +6,13 @@ from backend.app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES, create_access
 from backend.app.core.config import settings
 from backend.app.database.session import get_db
 from backend.app.models.user import User
-from backend.app.schemas.user import UserLogin, UserRegister, UserResponse
-from backend.app.services.auth import authenticate_user, create_user, get_user_by_email
+from backend.app.schemas.user import AcceptLegalRequest, UserLogin, UserRegister, UserResponse
+from backend.app.services.auth import (
+    authenticate_user,
+    create_user,
+    get_user_by_email,
+    record_legal_acceptance,
+)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -90,3 +95,13 @@ def logout(request: Request, response: Response) -> dict[str, str]:
 def read_current_user(current_user: User = Depends(get_current_user)) -> User:
     """Return the currently authenticated user from PostgreSQL."""
     return current_user
+
+
+@router.post("/accept-legal", response_model=UserResponse)
+def accept_updated_legal_terms(
+    _: AcceptLegalRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Record renewed acceptance of Terms & Conditions and Privacy Policy acknowledgement."""
+    return record_legal_acceptance(db=db, user=current_user)

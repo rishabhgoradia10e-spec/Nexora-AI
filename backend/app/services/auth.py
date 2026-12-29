@@ -19,17 +19,30 @@ def get_user_by_id(db: Session, user_id: str) -> User | None:
 
 
 def create_user(db: Session, payload: UserRegister) -> User:
-    """Create a new user with a securely hashed password and recorded legal consent."""
+    """Create a new user with a securely hashed password and recorded legal acceptance/acknowledgement."""
     now = datetime.now(timezone.utc)
+    accepted_both = payload.accept_terms and payload.acknowledge_privacy
     user = User(
         full_name=payload.full_name,
         email=payload.email,
         hashed_password=hash_password(payload.password),
         is_active=True,
         terms_accepted_at=now if payload.accept_terms else None,
-        privacy_accepted_at=now if payload.accept_terms else None,
-        legal_version=(payload.legal_version or CURRENT_LEGAL_VERSION) if payload.accept_terms else None,
+        privacy_accepted_at=now if payload.acknowledge_privacy else None,
+        legal_version=CURRENT_LEGAL_VERSION if accepted_both else None,
     )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def record_legal_acceptance(db: Session, user: User) -> User:
+    """Persist renewed Terms acceptance and Privacy Policy acknowledgement for an existing user."""
+    now = datetime.now(timezone.utc)
+    user.terms_accepted_at = now
+    user.privacy_accepted_at = now
+    user.legal_version = CURRENT_LEGAL_VERSION
     db.add(user)
     db.commit()
     db.refresh(user)

@@ -37,6 +37,10 @@ export interface AuthUserResponse {
   full_name: string
   email: string
   is_active: boolean
+  terms_accepted_at?: string | null
+  privacy_accepted_at?: string | null
+  legal_version?: string | null
+  requires_legal_reacceptance?: boolean
   created_at: string
   updated_at: string
 }
@@ -95,30 +99,90 @@ function buildJobQueryString(params: JobQueryParams): string {
 
 export class ApiService {
   /**
-   * Fetch backend system health check
+   * Fetch backend system health check with bounded cold-start retries (up to 5 retries
+   * on 502/503/504 or network errors while Render wakes from sleep).
    */
-  static async checkHealth(): Promise<HealthResponse> {
+  static async checkHealth(options?: {
+    onRetry?: (retryAttempt: number, maxRetries: number) => void
+    signal?: AbortSignal
+  }): Promise<HealthResponse> {
     const url = `${API_BASE_URL}/health`
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
-      credentials: 'include',
-    })
+    const maxRetries = 5
+    const retryableStatuses = new Set([502, 503, 504])
 
-    if (!response.ok) {
-      throw new Error(`Health check request failed with HTTP status ${response.status}`)
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (options?.signal?.aborted) {
+        throw new DOMException('Health check aborted', 'AbortError')
+      }
+
+      const attemptController = new AbortController()
+      const timeoutId = setTimeout(() => attemptController.abort(), 15000)
+      const onOuterAbort = () => attemptController.abort()
+      options?.signal?.addEventListener('abort', onOuterAbort, { once: true })
+
+      try {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+          },
+          credentials: 'include',
+          signal: attemptController.signal,
+        })
+
+        if (response.ok) {
+          return response.json()
+        }
+
+        if (!retryableStatuses.has(response.status) || attempt === maxRetries) {
+          throw new Error(`Health check request failed with HTTP status ${response.status}`)
+        }
+      } catch (err) {
+        if (options?.signal?.aborted) {
+          throw err
+        }
+        const isRetryableNetworkOrTimeout =
+          err instanceof TypeError ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          (err instanceof Error &&
+            (err.message.includes('HTTP status 502') ||
+              err.message.includes('HTTP status 503') ||
+              err.message.includes('HTTP status 504')))
+        if (!isRetryableNetworkOrTimeout || attempt === maxRetries) {
+          throw err instanceof Error
+            ? err
+            : new Error('Unable to connect to Nexora backend.')
+        }
+      } finally {
+        clearTimeout(timeoutId)
+        options?.signal?.removeEventListener('abort', onOuterAbort)
+      }
+
+      const retryNumber = attempt + 1
+      options?.onRetry?.(retryNumber, maxRetries)
+      const delayMs = Math.min(2000 + attempt * 1500, 8000)
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, delayMs)
+        options?.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(new DOMException('Health check aborted', 'AbortError'))
+          },
+          { once: true }
+        )
+      })
     }
 
-    return response.json()
+    throw new Error('Unable to connect to Nexora backend.')
   }
 
   static async register(
     fullName: string,
     email: string,
     password: string,
-    acceptTerms = true
+    acceptTerms = true,
+    acknowledgePrivacy = true
   ): Promise<AuthUserResponse> {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
@@ -132,6 +196,7 @@ export class ApiService {
         email,
         password,
         accept_terms: acceptTerms,
+        acknowledge_privacy: acknowledgePrivacy,
         legal_version: '2026-12-28',
       }),
     })
@@ -193,6 +258,31 @@ export class ApiService {
 
     if (!response.ok) {
       const message = await parseErrorMessage(response, 'Failed to verify session.')
+      throw new Error(message)
+    }
+
+    return response.json()
+  }
+
+  static async acceptLegalUpdates(): Promise<AuthUserResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/accept-legal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        accept_terms: true,
+        acknowledge_privacy: true,
+      }),
+    })
+
+    if (!response.ok) {
+      const message = await parseErrorMessage(
+        response,
+        'Failed to record legal acceptance.'
+      )
       throw new Error(message)
     }
 

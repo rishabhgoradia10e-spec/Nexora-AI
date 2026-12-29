@@ -6,15 +6,18 @@ interface AuthContextType {
   user: UserProfile | null
   isAuthenticated: boolean
   isLoading: boolean
+  requiresLegalReacceptance: boolean
   login: (email: string, password: string) => Promise<void>
   register: (
     fullName: string,
     email: string,
     password: string,
     targetRole?: string,
-    acceptTerms?: boolean
+    acceptTerms?: boolean,
+    acknowledgePrivacy?: boolean
   ) => Promise<void>
   logout: () => Promise<void>
+  acceptLegalUpdates: () => Promise<void>
   updateProfile: (updated: Partial<UserProfile>) => Promise<UserProfile>
   refreshProfile: () => Promise<void>
 }
@@ -39,14 +42,17 @@ function mapAuthUserToEmptyProfile(authUser: AuthUserResponse): UserProfile {
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [requiresLegalReacceptance, setRequiresLegalReacceptance] = useState<boolean>(false)
 
   const loadAuthenticatedProfile = async (
     fallbackAuthUser?: AuthUserResponse
   ): Promise<UserProfile | null> => {
     const currentUser = await ApiService.getCurrentUser()
     if (!currentUser) {
+      setRequiresLegalReacceptance(false)
       return fallbackAuthUser ? mapAuthUserToEmptyProfile(fallbackAuthUser) : null
     }
+    setRequiresLegalReacceptance(Boolean(currentUser.requires_legal_reacceptance))
     try {
       return await ApiService.getProfile()
     } catch {
@@ -87,6 +93,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         'Authentication cookie was not preserved by your browser. Please ensure third-party cookies are enabled for this site.'
       )
     }
+    setRequiresLegalReacceptance(Boolean(verifiedUser.requires_legal_reacceptance))
     const profile = await ApiService.getProfile()
     setUser(profile)
   }
@@ -96,14 +103,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     email: string,
     password: string,
     targetRole?: string,
-    acceptTerms = true
+    acceptTerms = true,
+    acknowledgePrivacy = true
   ): Promise<void> => {
-    const authUser = await ApiService.register(fullName, email, password, acceptTerms)
+    const authUser = await ApiService.register(
+      fullName,
+      email,
+      password,
+      acceptTerms,
+      acknowledgePrivacy
+    )
     const verifiedUser = await ApiService.getCurrentUser()
     if (!verifiedUser) {
+      setRequiresLegalReacceptance(Boolean(authUser.requires_legal_reacceptance))
       setUser(mapAuthUserToEmptyProfile(authUser))
       return
     }
+    setRequiresLegalReacceptance(Boolean(verifiedUser.requires_legal_reacceptance))
     if (targetRole?.trim()) {
       const updated = await ApiService.updateProfile({ headline: targetRole.trim() })
       setUser(updated)
@@ -117,8 +133,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       await ApiService.logout()
     } finally {
+      setRequiresLegalReacceptance(false)
       setUser(null)
     }
+  }
+
+  const acceptLegalUpdates = async (): Promise<void> => {
+    const updated = await ApiService.acceptLegalUpdates()
+    setRequiresLegalReacceptance(Boolean(updated.requires_legal_reacceptance))
   }
 
   const updateProfile = async (updated: Partial<UserProfile>): Promise<UserProfile> => {
@@ -147,9 +169,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         user,
         isAuthenticated: !!user,
         isLoading,
+        requiresLegalReacceptance,
         login,
         register,
         logout,
+        acceptLegalUpdates,
         updateProfile,
         refreshProfile,
       }}

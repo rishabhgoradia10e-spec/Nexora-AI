@@ -49,7 +49,7 @@ export const RegisterPage: React.FC = () => {
 
     setLoading(true)
     try {
-      await register(trimmedName, trimmedEmail, password, targetRole, agreed)
+      await register(trimmedName, trimmedEmail, password, targetRole, agreed, agreed)
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed. Please retry.')
@@ -130,14 +130,14 @@ export const RegisterPage: React.FC = () => {
               className="mt-0.5 rounded bg-[#070B14] border-[#1E2D4A] text-cyan-500 focus:ring-cyan-500/20"
             />
             <label htmlFor="terms" className="text-xs text-slate-400 leading-relaxed">
-              I agree to the{' '}
+              I am at least 18 years old, accept the{' '}
               <Link
                 to="/terms-and-conditions"
                 className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
               >
                 Terms &amp; Conditions
-              </Link>{' '}
-              and acknowledge the{' '}
+              </Link>
+              , and acknowledge that I have read the{' '}
               <Link
                 to="/privacy-policy"
                 className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"

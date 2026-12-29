@@ -245,9 +245,22 @@ def test_registration_requires_legal_consent_and_persists_timestamps(cleanup_tes
                 "email": email_rejected,
                 "password": "StrongPassword123!",
                 "accept_terms": False,
+                "acknowledge_privacy": True,
             },
         )
         assert rejected.status_code == 422
+
+        rejected_privacy = client.post(
+            f"{API_PREFIX}/register",
+            json={
+                "full_name": "No Privacy Ack",
+                "email": email_rejected,
+                "password": "StrongPassword123!",
+                "accept_terms": True,
+                "acknowledge_privacy": False,
+            },
+        )
+        assert rejected_privacy.status_code == 422
 
         accepted = client.post(
             f"{API_PREFIX}/register",
@@ -256,6 +269,7 @@ def test_registration_requires_legal_consent_and_persists_timestamps(cleanup_tes
                 "email": email_accepted,
                 "password": "StrongPassword123!",
                 "accept_terms": True,
+                "acknowledge_privacy": True,
                 "legal_version": "2026-12-28",
             },
         )
@@ -264,3 +278,29 @@ def test_registration_requires_legal_consent_and_persists_timestamps(cleanup_tes
         assert data["terms_accepted_at"] is not None
         assert data["privacy_accepted_at"] is not None
         assert data["legal_version"] == "2026-12-28"
+        assert data["requires_legal_reacceptance"] is False
+
+        # Simulate older legal_version in PostgreSQL -> /me flags reacceptance -> /accept-legal clears it
+        with SessionLocal() as db:
+            db_user = db.query(User).filter(User.email == email_accepted).first()
+            assert db_user is not None
+            db_user.legal_version = "2025-01-01"
+            db.commit()
+
+        me_stale = client.get(f"{API_PREFIX}/me")
+        assert me_stale.status_code == 200
+        assert me_stale.json()["requires_legal_reacceptance"] is True
+
+        reaccept_fail = client.post(
+            f"{API_PREFIX}/accept-legal",
+            json={"accept_terms": True, "acknowledge_privacy": False},
+        )
+        assert reaccept_fail.status_code == 422
+
+        reaccept_ok = client.post(
+            f"{API_PREFIX}/accept-legal",
+            json={"accept_terms": True, "acknowledge_privacy": True},
+        )
+        assert reaccept_ok.status_code == 200, reaccept_ok.text
+        assert reaccept_ok.json()["legal_version"] == "2026-12-28"
+        assert reaccept_ok.json()["requires_legal_reacceptance"] is False
