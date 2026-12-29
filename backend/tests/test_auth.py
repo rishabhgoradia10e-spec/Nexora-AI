@@ -304,3 +304,39 @@ def test_registration_requires_legal_consent_and_persists_timestamps(cleanup_tes
         assert reaccept_ok.status_code == 200, reaccept_ok.text
         assert reaccept_ok.json()["legal_version"] == "2026-12-28"
         assert reaccept_ok.json()["requires_legal_reacceptance"] is False
+
+
+def test_vercel_deployment_cors_origins_and_health_check():
+    allowed_origins = [
+        "https://careerpilot-ai-alpha-ashen.vercel.app",
+        "https://careerpilot-fzeyf66us-rishabhyt.vercel.app",
+        "https://careerpilot-preview123-rishabhyt.vercel.app",
+    ]
+    with TestClient(app, base_url="https://testserver") as client:
+        for origin in allowed_origins:
+            health_resp = client.get(
+                f"{settings.API_V1_STR}/health",
+                headers={"Origin": origin},
+            )
+            assert health_resp.status_code == 200
+            assert health_resp.headers.get("access-control-allow-origin") == origin
+            assert health_resp.headers.get("access-control-allow-credentials") == "true"
+
+            preflight = client.options(
+                f"{API_PREFIX}/login",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers.get("access-control-allow-origin") == origin
+            assert preflight.headers.get("access-control-allow-credentials") == "true"
+
+        disallowed = client.get(
+            f"{settings.API_V1_STR}/health",
+            headers={"Origin": "https://evil.example.com"},
+        )
+        assert disallowed.status_code == 200
+        assert disallowed.headers.get("access-control-allow-origin") is None

@@ -24,9 +24,11 @@ class Settings(BaseSettings):
     ALLOWED_HOSTS: List[str] = ["*"]
     CORS_ORIGINS: List[str] = [
         "https://careerpilot-ai-alpha-ashen.vercel.app",
+        "https://careerpilot-fzeyf66us-rishabhyt.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
+    CORS_ORIGIN_REGEX: str = r"^https://careerpilot-[a-z0-9-]+-rishabhyt\.vercel\.app$"
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -46,15 +48,19 @@ class Settings(BaseSettings):
 
         # Never allow wildcard '*' when allow_credentials=True
         origins = [o for o in origins if o != "*"]
-        required_prod = "https://careerpilot-ai-alpha-ashen.vercel.app"
+        required_origins = [
+            "https://careerpilot-ai-alpha-ashen.vercel.app",
+            "https://careerpilot-fzeyf66us-rishabhyt.vercel.app",
+        ]
         if not origins:
             return [
-                required_prod,
+                *required_origins,
                 "http://localhost:5173",
                 "http://127.0.0.1:5173",
             ]
-        if required_prod not in origins:
-            origins.append(required_prod)
+        for origin in required_origins:
+            if origin not in origins:
+                origins.append(origin)
         return origins
 
     # Database
