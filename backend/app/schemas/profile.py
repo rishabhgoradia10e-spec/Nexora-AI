@@ -74,10 +74,32 @@ class UserProfileUpdate(BaseModel):
     headline: Optional[str] = Field(default=None, max_length=255)
     location: Optional[str] = Field(default=None, max_length=255)
     bio: Optional[str] = Field(default=None, max_length=5000)
+    avatar_url: Optional[str] = Field(default=None, max_length=3_000_000)
     open_to_work: Optional[bool] = None
     skills: Optional[list[SkillItemSchema]] = None
     experience: Optional[list[WorkExperienceSchema]] = None
     education: Optional[list[EducationSchema]] = None
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        allowed_prefixes = (
+            "data:image/png;base64,",
+            "data:image/jpeg;base64,",
+            "data:image/jpg;base64,",
+            "data:image/webp;base64,",
+            "data:image/gif;base64,",
+        )
+        if not cleaned.startswith(allowed_prefixes):
+            raise ValueError(
+                "Profile photo must be a PNG, JPEG, WEBP, or GIF image."
+            )
+        return cleaned
 
     @field_validator("full_name")
     @classmethod
@@ -105,6 +127,7 @@ class UserProfileResponse(BaseModel):
     headline: str
     location: str
     bio: str
+    avatar_url: Optional[str] = None
     open_to_work: bool
     skills: list[SkillItemSchema]
     experience: list[WorkExperienceSchema]

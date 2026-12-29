@@ -21,6 +21,7 @@ class UserProfile(Base, TimestampMixin, UUIDPrimaryKeyMixin):
     headline: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     bio: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     open_to_work: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     skills: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     experience: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)

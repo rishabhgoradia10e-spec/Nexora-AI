@@ -11,6 +11,7 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('')
   const [targetRole, setTargetRole] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +41,10 @@ export const RegisterPage: React.FC = () => {
     }
     if (password.length < 8) {
       setError('Password must be at least 8 characters long.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
       return
     }
     if (!agreed) {
@@ -116,6 +121,16 @@ export const RegisterPage: React.FC = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Minimum 8 characters"
+            leftIcon={<Lock className="w-4 h-4" />}
+            required
+          />
+
+          <Input
+            label="Confirm Password"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Re-enter your password"
             leftIcon={<Lock className="w-4 h-4" />}
             required
           />

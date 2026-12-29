@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Briefcase,
+  Camera,
   CheckCircle2,
   Edit3,
   GraduationCap,
@@ -33,8 +34,10 @@ export const UserProfilePage: React.FC = () => {
 
   const [editing, setEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [name, setName] = useState('')
   const [headline, setHeadline] = useState('')
@@ -210,6 +213,60 @@ export const UserProfilePage: React.FC = () => {
     }
   }
 
+  const handlePhotoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+    if (!allowedTypes.includes(file.type)) {
+      setError('Please upload a PNG, JPEG, WEBP, or GIF image.')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Profile photo must be 2 MB or smaller.')
+      return
+    }
+
+    setError(null)
+    setIsUpdatingPhoto(true)
+    const reader = new FileReader()
+    reader.onload = async () => {
+      try {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+        if (!dataUrl) {
+          throw new Error('Could not read the selected image.')
+        }
+        await updateProfile({ avatarUrl: dataUrl })
+        setToast(true)
+        setTimeout(() => setToast(false), 3000)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to upload profile photo.')
+      } finally {
+        setIsUpdatingPhoto(false)
+      }
+    }
+    reader.onerror = () => {
+      setIsUpdatingPhoto(false)
+      setError('Could not read the selected image file.')
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleRemovePhoto = async () => {
+    setError(null)
+    setIsUpdatingPhoto(true)
+    try {
+      await updateProfile({ avatarUrl: '' })
+      setToast(true)
+      setTimeout(() => setToast(false), 3000)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove profile photo.')
+    } finally {
+      setIsUpdatingPhoto(false)
+    }
+  }
+
   if (isLoading && !user) {
     return (
       <Card className="flex items-center justify-center py-12">
@@ -244,8 +301,54 @@ export const UserProfilePage: React.FC = () => {
 
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center space-y-4 sm:space-y-0 sm:space-x-5">
-            <div className="w-20 h-20 rounded-2xl bg-[#070B14] border-2 border-cyan-500/50 shadow-glow-cyan-sm flex items-center justify-center shrink-0">
-              <UserIcon className="w-9 h-9 text-cyan-400" />
+            <div className="flex flex-col items-center space-y-2 shrink-0">
+              <div className="w-20 h-20 rounded-2xl bg-[#070B14] border-2 border-cyan-500/50 shadow-glow-cyan-sm flex items-center justify-center overflow-hidden">
+                {isUpdatingPhoto ? (
+                  <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
+                ) : user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={`${name || user.name} profile`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <UserIcon className="w-9 h-9 text-cyan-400" />
+                )}
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handlePhotoSelected}
+                className="hidden"
+                aria-label="Upload profile photo"
+              />
+
+              <div className="flex items-center space-x-2 text-[11px]">
+                <button
+                  type="button"
+                  disabled={isUpdatingPhoto}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center space-x-1 text-cyan-400 hover:text-cyan-300 font-medium disabled:opacity-50"
+                >
+                  <Camera className="w-3 h-3" />
+                  <span>{user?.avatarUrl ? 'Change' : 'Upload'}</span>
+                </button>
+                {user?.avatarUrl && (
+                  <>
+                    <span className="text-slate-600">&bull;</span>
+                    <button
+                      type="button"
+                      disabled={isUpdatingPhoto}
+                      onClick={handleRemovePhoto}
+                      className="text-rose-400 hover:text-rose-300 font-medium disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="space-y-1">

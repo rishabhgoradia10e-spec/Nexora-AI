@@ -200,3 +200,34 @@ def test_profile_and_settings_user_isolation(cleanup_test_users):
         assert profile_b["skills"] == []
         assert settings_b["min_salary"] == ""
         assert settings_b["remote_only"] is True
+
+
+def test_profile_avatar_upload_change_validation_and_removal(cleanup_test_users):
+    email = _unique_email()
+    cleanup_test_users.append(email)
+
+    png_data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    webp_data = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA="
+
+    with _register_client(email, "Photo Tester") as client:
+        assert client.get(PROFILE_URL).json()["avatar_url"] is None
+
+        # Reject non-image data URL
+        invalid = client.put(PROFILE_URL, json={"avatar_url": "https://example.com/avatar.png"})
+        assert invalid.status_code == 422
+
+        # Upload photo
+        uploaded = client.put(PROFILE_URL, json={"avatar_url": png_data})
+        assert uploaded.status_code == 200, uploaded.text
+        assert uploaded.json()["avatar_url"] == png_data
+
+        # Change photo
+        changed = client.put(PROFILE_URL, json={"avatar_url": webp_data})
+        assert changed.status_code == 200
+        assert changed.json()["avatar_url"] == webp_data
+
+        # Remove photo
+        removed = client.put(PROFILE_URL, json={"avatar_url": ""})
+        assert removed.status_code == 200
+        assert removed.json()["avatar_url"] is None
+        assert client.get(PROFILE_URL).json()["avatar_url"] is None

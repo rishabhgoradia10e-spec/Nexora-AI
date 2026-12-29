@@ -149,6 +149,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       headline: updated.headline,
       location: updated.location,
       bio: updated.bio,
+      avatarUrl: updated.avatarUrl,
       openToWork: updated.openToWork,
       skills: updated.skills,
       experience: updated.experience,

@@ -39,6 +39,7 @@ def _to_profile_response(user: User, profile: UserProfile) -> UserProfileRespons
         headline=profile.headline,
         location=profile.location,
         bio=profile.bio,
+        avatar_url=profile.avatar_url,
         open_to_work=profile.open_to_work,
         skills=profile.skills or [],
         experience=profile.experience or [],
@@ -68,6 +69,8 @@ def update_user_profile(
         profile.location = payload.location
     if payload.bio is not None:
         profile.bio = payload.bio
+    if payload.avatar_url is not None:
+        profile.avatar_url = payload.avatar_url or None
     if payload.open_to_work is not None:
         profile.open_to_work = payload.open_to_work
     if payload.skills is not None:

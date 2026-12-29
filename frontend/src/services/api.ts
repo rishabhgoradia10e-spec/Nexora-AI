@@ -848,6 +848,7 @@ export class ApiService {
       headline: data.headline ?? '',
       location: data.location ?? '',
       bio: data.bio ?? '',
+      avatarUrl: data.avatar_url || undefined,
       openToWork: Boolean(data.open_to_work),
       skills: Array.isArray(data.skills) ? data.skills : [],
       experience: Array.isArray(data.experience) ? data.experience : [],
@@ -860,6 +861,7 @@ export class ApiService {
     headline?: string
     location?: string
     bio?: string
+    avatarUrl?: string
     openToWork?: boolean
     skills?: SkillItem[]
     experience?: WorkExperience[]
@@ -870,6 +872,7 @@ export class ApiService {
     if (payload.headline !== undefined) body.headline = payload.headline
     if (payload.location !== undefined) body.location = payload.location
     if (payload.bio !== undefined) body.bio = payload.bio
+    if (payload.avatarUrl !== undefined) body.avatar_url = payload.avatarUrl
     if (payload.openToWork !== undefined) body.open_to_work = payload.openToWork
     if (payload.skills !== undefined) body.skills = payload.skills
     if (payload.experience !== undefined) body.experience = payload.experience
@@ -895,6 +898,7 @@ export class ApiService {
       headline: data.headline ?? '',
       location: data.location ?? '',
       bio: data.bio ?? '',
+      avatarUrl: data.avatar_url || undefined,
       openToWork: Boolean(data.open_to_work),
       skills: Array.isArray(data.skills) ? data.skills : [],
       experience: Array.isArray(data.experience) ? data.experience : [],
