@@ -410,8 +410,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onClick={() => setShowUserDropdown(!showUserDropdown)}
                 className="flex items-center space-x-2 px-2.5 py-1.5 rounded-xl bg-[#0F182A] border border-[#1E2D4A] hover:border-cyan-500/40 transition-colors"
               >
-                <div className="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 text-xs font-bold">
-                  {(user?.name || 'U').charAt(0).toUpperCase()}
+                <div className="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 text-xs font-bold overflow-hidden">
+                  {user?.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    (user?.name || 'U').charAt(0).toUpperCase()
+                  )}
                 </div>
                 <span className="hidden sm:inline-block text-xs font-semibold text-slate-200">
                   {user?.name?.split(' ')[0] || 'Account'}

@@ -162,8 +162,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="flex items-center space-x-2.5 overflow-hidden group min-w-0"
               title="View Profile"
             >
-              <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 text-xs font-bold shrink-0">
-                {(user?.name || 'U').charAt(0).toUpperCase()}
+              <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 text-xs font-bold shrink-0 overflow-hidden">
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  (user?.name || 'U').charAt(0).toUpperCase()
+                )}
               </div>
               {!collapsed && (
                 <div className="truncate text-left">

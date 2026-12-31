@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.api.v1.api import api_router
@@ -7,6 +9,25 @@ from backend.app.core.exceptions import register_exception_handlers
 from backend.app.core.logging import logger, setup_logging
 from backend.app.core.security import RequestContextMiddleware, SecurityHeadersMiddleware
 from backend.app.database.session import engine
+
+
+def _run_startup_migrations() -> None:
+    """Ensure Alembic migrations are applied on server startup outside pytest."""
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        from alembic import command
+        from alembic.config import Config
+
+        root_dir = Path(__file__).resolve().parents[2]
+        alembic_ini = root_dir / "alembic.ini"
+        if alembic_ini.exists():
+            cfg = Config(str(alembic_ini))
+            cfg.set_main_option("script_location", str(root_dir / "backend" / "alembic"))
+            command.upgrade(cfg, "head")
+            logger.info("Alembic database migrations verified at head.")
+    except Exception as exc:
+        logger.error(f"Startup Alembic migration check failed: {exc}")
 
 
 @asynccontextmanager
@@ -25,6 +46,7 @@ async def lifespan(app: FastAPI):
             "Production environment is using the default development SECRET_KEY. "
             "Set a strong random SECRET_KEY environment variable immediately."
         )
+    _run_startup_migrations()
     yield
     logger.info("Initiating graceful shutdown; releasing database connections...")
     engine.dispose()
