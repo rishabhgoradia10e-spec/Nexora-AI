@@ -249,6 +249,7 @@ export class ApiService {
       headers: {
         Accept: 'application/json',
       },
+      cache: 'no-store',
       credentials: 'include',
     })
 
@@ -832,28 +833,45 @@ export class ApiService {
   }
 
   static async getProfile(): Promise<UserProfile> {
-    const response = await fetch(`${API_BASE_URL}/profile`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'include',
-    })
-    if (!response.ok) {
-      throw new Error(await parseErrorMessage(response, 'Failed to load profile.'))
+    let lastError: Error | null = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/profile`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          credentials: 'include',
+        })
+        if (response.ok) {
+          const data = await response.json()
+          return {
+            id: data.user_id,
+            name: data.full_name,
+            email: data.email,
+            headline: data.headline ?? '',
+            location: data.location ?? '',
+            bio: data.bio ?? '',
+            avatarUrl: data.avatar_url || undefined,
+            openToWork: Boolean(data.open_to_work),
+            skills: Array.isArray(data.skills) ? data.skills : [],
+            experience: Array.isArray(data.experience) ? data.experience : [],
+            education: Array.isArray(data.education) ? data.education : [],
+          }
+        }
+        const message = await parseErrorMessage(response, 'Failed to load profile.')
+        lastError = new Error(message)
+        if (![502, 503, 504].includes(response.status) || attempt === 1) {
+          throw lastError
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error('Failed to load profile.')
+        if (!(err instanceof TypeError) || attempt === 1) {
+          throw lastError
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600))
     }
-    const data = await response.json()
-    return {
-      id: data.user_id,
-      name: data.full_name,
-      email: data.email,
-      headline: data.headline ?? '',
-      location: data.location ?? '',
-      bio: data.bio ?? '',
-      avatarUrl: data.avatar_url || undefined,
-      openToWork: Boolean(data.open_to_work),
-      skills: Array.isArray(data.skills) ? data.skills : [],
-      experience: Array.isArray(data.experience) ? data.experience : [],
-      education: Array.isArray(data.education) ? data.education : [],
-    }
+    throw lastError || new Error('Failed to load profile.')
   }
 
   static async updateProfile(payload: {
@@ -884,6 +902,7 @@ export class ApiService {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
+      cache: 'no-store',
       credentials: 'include',
       body: JSON.stringify(body),
     })

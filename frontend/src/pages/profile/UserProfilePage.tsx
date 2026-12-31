@@ -30,7 +30,7 @@ function createId(prefix: string): string {
 }
 
 export const UserProfilePage: React.FC = () => {
-  const { user, isLoading, updateProfile } = useAuth()
+  const { user, isLoading, updateProfile, refreshProfile } = useAuth()
 
   const [editing, setEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -64,6 +64,12 @@ export const UserProfilePage: React.FC = () => {
     setExperience(user.experience || [])
     setEducation(user.education || [])
   }
+
+  useEffect(() => {
+    refreshProfile().catch(() => {
+      // Initial session profile already loaded by AuthProvider
+    })
+  }, [])
 
   useEffect(() => {
     if (!editing) {
