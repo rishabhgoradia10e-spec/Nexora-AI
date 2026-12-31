@@ -265,12 +265,12 @@ async def generate_interview_prep_for_user(
     )
     prompt = (
         f"Candidate Skills: {', '.join(skills)}\n"
-        f"Resume Text:\n{_compact_text(resume.extracted_text, 2500)}\n\n"
+        f"Resume Text:\n{_compact_text(resume.extracted_text, 1800)}\n\n"
         f"Target Role: {job.title} at {job.company}\n"
         f"Experience Level: {job.experience_level}\n"
         f"Requirements: {', '.join(job.requirements or [])}\n"
-        f"Job Description:\n{_compact_text(job.description, 1800)}\n\n"
-        "Generate 3 technical questions, 2 HR/behavioral questions, and 4 preparation tips in JSON."
+        f"Job Description:\n{_compact_text(job.description, 1200)}\n\n"
+        "Generate 3 technical questions, 2 HR/behavioral questions (each with a concise 2-3 sentence suggested answer), and 4 brief preparation tips in JSON."
     )
 
     async with _get_user_lock(user_id):
@@ -281,7 +281,7 @@ async def generate_interview_prep_for_user(
                 prompt=prompt,
                 system_instruction=system_instruction,
                 temperature=0.3,
-                max_tokens=1400,
+                max_tokens=900,
                 response_mime_type="application/json",
             )
         except AIProviderError as exc:

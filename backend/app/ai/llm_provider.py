@@ -8,7 +8,7 @@ from backend.app.ai.base import BaseLLMProvider
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 
-LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
+LLM_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=55.0, write=10.0, pool=10.0)
 LLM_MAX_ATTEMPTS = 2
 LLM_RETRY_BACKOFF_SECONDS = 1.0
 TRANSIENT_HTTP_STATUSES = {502, 503, 504}
@@ -134,6 +134,7 @@ async def _post_json_with_retry(
     """Execute an upstream LLM POST with safe logging and bounded retries (never retrying exhausted quota)."""
     last_http_error: Optional[httpx.HTTPStatusError] = None
     last_req_error: Optional[httpx.RequestError] = None
+    total_started = time.perf_counter()
 
     for attempt in range(1, LLM_MAX_ATTEMPTS + 1):
         started = time.perf_counter()
@@ -172,7 +173,9 @@ async def _post_json_with_retry(
                 f"attempt={attempt} error_type={type(exc).__name__} duration_ms={elapsed_ms}"
             )
             last_req_error = exc
-            if attempt < LLM_MAX_ATTEMPTS:
+            total_elapsed = time.perf_counter() - total_started
+            can_retry_timeout = not isinstance(exc, httpx.ReadTimeout) or total_elapsed < 25.0
+            if attempt < LLM_MAX_ATTEMPTS and can_retry_timeout:
                 await asyncio.sleep(LLM_RETRY_BACKOFF_SECONDS)
                 continue
             raise _map_request_error(provider_label, exc) from None
@@ -206,7 +209,7 @@ class GeminiLLMProvider(BaseLLMProvider):
             "temperature": temperature,
             "maxOutputTokens": int(kwargs.get("max_tokens", 1200)),
         }
-        if "2.5" in self.model:
+        if "2.5-flash" in self.model.lower():
             generation_config["thinkingConfig"] = {"thinkingBudget": 0}
         response_mime_type = kwargs.get("response_mime_type")
         if response_mime_type:
