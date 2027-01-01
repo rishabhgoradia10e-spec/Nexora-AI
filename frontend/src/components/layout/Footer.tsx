@@ -4,8 +4,8 @@ import { NexoraLogo } from '../common/NexoraLogo'
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-[#070B14] border-t border-[#1A2946] text-slate-400 text-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <footer className="bg-[#0B1220] border-t border-[#1A2946] text-slate-400 text-xs">
+      <div className="max-w-[1150px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Brand Info */}
           <div className="space-y-3">
