@@ -49,29 +49,28 @@ export const LoginPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAF8] text-[#1A1A1A] flex flex-col justify-center items-center p-4 sm:p-6">
+    <div className="min-h-screen bg-[#0B1220] text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6">
       {/* Brand Header */}
       <div className="mb-6 text-center">
         <Link to="/" className="inline-flex items-center space-x-2.5">
-          <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E5E0] flex items-center justify-center p-1.5">
+          <div className="w-10 h-10 rounded-lg bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1.5">
             <NexoraLogo className="w-full h-full" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-[#1A1A1A]">
-            Nexora <span className="text-[#1F6F5C]">AI</span>
+          <span className="text-xl font-bold tracking-tight text-white">
+            Nexora <span className="text-cyan-400">AI</span>
           </span>
         </Link>
-        <p className="text-xs text-[#52524E] mt-2">
+        <p className="text-xs text-slate-400 mt-2">
           Sign in to your candidate workspace
         </p>
       </div>
 
       {/* Auth Card */}
-      <div className="w-full max-w-md bg-white border border-[#E5E5E0] rounded-lg p-6 sm:p-8">
+      <div className="w-full max-w-md bg-[#0F182A] border border-[#1E2D4A] rounded-lg p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="Email Address"
             type="email"
-            theme="light"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.com"
@@ -82,7 +81,6 @@ export const LoginPage: React.FC = () => {
           <Input
             label="Password"
             type="password"
-            theme="light"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
@@ -91,7 +89,7 @@ export const LoginPage: React.FC = () => {
           />
 
           {error && (
-            <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium">
               {error}
             </div>
           )}
@@ -99,7 +97,6 @@ export const LoginPage: React.FC = () => {
           <Button
             type="submit"
             variant="primary"
-            theme="light"
             className="w-full mt-2"
             loading={loading}
             icon={<ArrowRight className="w-4 h-4" />}
@@ -109,9 +106,9 @@ export const LoginPage: React.FC = () => {
           </Button>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-[#E5E5E0] text-center text-xs text-[#52524E]">
+        <div className="mt-6 pt-6 border-t border-[#1A2946] text-center text-xs text-slate-400">
           <span>Don&apos;t have an account yet? </span>
-          <Link to="/register" className="text-[#1F6F5C] hover:underline font-semibold">
+          <Link to="/register" className="text-cyan-400 hover:text-cyan-300 font-semibold">
             Create Candidate Account
           </Link>
         </div>

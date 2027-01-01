@@ -265,13 +265,13 @@ const TERMS_SECTIONS: LegalSection[] = [
     id: 'contact',
     title: '22. Contact Information',
     content: (
-      <div className="p-4 rounded-lg bg-[#FAFAF8] border border-[#E5E5E0] space-y-1.5 text-xs">
+      <div className="p-4 rounded-lg bg-[#070B14] border border-[#1E2D4A] space-y-1.5 text-xs">
         <p>
-          <strong className="text-[#1A1A1A]">Operator:</strong> Rishabh (Individual Operator)
+          <strong className="text-white">Operator:</strong> Rishabh (Individual Operator)
         </p>
         <p>
-          <strong className="text-[#1A1A1A]">Support &amp; Grievance Email:</strong>{' '}
-          <a href="mailto:r0809527@gmail.com" className="text-[#1F6F5C] hover:underline">
+          <strong className="text-white">Support &amp; Grievance Email:</strong>{' '}
+          <a href="mailto:r0809527@gmail.com" className="text-cyan-400 hover:underline">
             r0809527@gmail.com
           </a>
         </p>

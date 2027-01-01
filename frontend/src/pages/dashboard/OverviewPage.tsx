@@ -77,7 +77,7 @@ export const OverviewPage: React.FC = () => {
             Welcome back, {user?.name?.split(' ')[0] || 'Candidate'}
           </h2>
           <p className="text-sm text-slate-400">
-            Track your real PostgreSQL job pipeline, saved roles, and active applications.
+            Track your saved jobs and applications.
           </p>
         </div>
 

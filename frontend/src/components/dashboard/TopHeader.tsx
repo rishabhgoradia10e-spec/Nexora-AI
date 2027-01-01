@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   CheckCheck,
 } from 'lucide-react'
-import { HealthIndicator } from '../common/HealthIndicator'
 import { Badge } from '../common/Badge'
 import { Button } from '../common/Button'
 import { Modal } from '../common/Modal'
@@ -311,8 +310,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             >
               <Search className="w-4 h-4" />
             </button>
-
-            <HealthIndicator compact />
 
             {/* Real Notifications & Reminders */}
             <div ref={notifMenuRef} className="relative">

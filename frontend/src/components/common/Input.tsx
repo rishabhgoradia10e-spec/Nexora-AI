@@ -7,7 +7,6 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   helperText?: string
   leftIcon?: ReactNode
   rightIcon?: ReactNode
-  theme?: 'dark' | 'light'
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
@@ -18,7 +17,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       helperText,
       leftIcon,
       rightIcon,
-      theme = 'dark',
       className = '',
       id,
       type,
@@ -35,11 +33,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       <button
         type="button"
         onClick={() => setShowPassword((prev) => !prev)}
-        className={`${
-          theme === 'light'
-            ? 'text-neutral-500 hover:text-[#1F6F5C]'
-            : 'text-slate-400 hover:text-cyan-400'
-        } transition-colors focus:outline-none`}
+        className="text-slate-400 hover:text-cyan-400 transition-colors focus:outline-none"
         aria-label={showPassword ? 'Hide password' : 'Show password'}
         title={showPassword ? 'Hide password' : 'Show password'}
       >
@@ -49,27 +43,19 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       rightIcon
     )
 
-    const isLight = theme === 'light'
-
     return (
       <div className="w-full space-y-1.5">
         {label && (
           <label
             htmlFor={inputId}
-            className={`block text-xs font-semibold tracking-wide ${
-              isLight ? 'text-[#1A1A1A]' : 'uppercase tracking-wider text-slate-300'
-            }`}
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
           >
             {label}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-            <div
-              className={`absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none ${
-                isLight ? 'text-neutral-500' : 'text-slate-400'
-              }`}
-            >
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
               {leftIcon}
             </div>
           )}
@@ -77,42 +63,24 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             type={resolvedType}
-            className={`w-full ${
-              isLight
-                ? `bg-white border ${
-                    error
-                      ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/15'
-                      : 'border-[#E5E5E0] focus:border-[#1F6F5C] focus:ring-[#1F6F5C]/15'
-                  } rounded-lg py-2.5 text-sm text-[#1A1A1A] placeholder-neutral-400`
-                : `bg-[#070B14] border ${
-                    error
-                      ? 'border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/20'
-                      : 'border-[#1E2D4A] focus:border-cyan-500/70 focus:ring-cyan-500/20'
-                  } rounded-xl py-2.5 text-sm text-slate-100 placeholder-slate-500`
-            } transition-colors focus:outline-none focus:ring-2 ${
+            className={`w-full bg-[#070B14] border ${
+              error
+                ? 'border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/20'
+                : 'border-[#1E2D4A] focus:border-cyan-500/70 focus:ring-cyan-500/20'
+            } rounded-lg py-2.5 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:outline-none focus:ring-2 ${
               leftIcon ? 'pl-10' : 'pl-3.5'
             } ${effectiveRightIcon ? 'pr-10' : 'pr-3.5'} ${className}`}
             {...props}
           />
           {effectiveRightIcon && (
-            <div
-              className={`absolute inset-y-0 right-0 pr-3 flex items-center z-10 ${
-                isLight ? 'text-neutral-500' : 'text-slate-400'
-              }`}
-            >
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center z-10 text-slate-400">
               {effectiveRightIcon}
             </div>
           )}
         </div>
-        {error && (
-          <p className={`text-xs font-medium ${isLight ? 'text-rose-600' : 'text-rose-400'}`}>
-            {error}
-          </p>
-        )}
+        {error && <p className="text-xs text-rose-400 font-medium">{error}</p>}
         {!error && helperText && (
-          <p className={`text-xs ${isLight ? 'text-neutral-500' : 'text-slate-500'}`}>
-            {helperText}
-          </p>
+          <p className="text-xs text-slate-500">{helperText}</p>
         )}
       </div>
     )

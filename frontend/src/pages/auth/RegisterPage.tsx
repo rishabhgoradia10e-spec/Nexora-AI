@@ -64,29 +64,28 @@ export const RegisterPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAF8] text-[#1A1A1A] flex flex-col justify-center items-center p-4 sm:p-6">
+    <div className="min-h-screen bg-[#0B1220] text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6">
       {/* Brand Header */}
       <div className="mb-6 text-center">
         <Link to="/" className="inline-flex items-center space-x-2.5">
-          <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E5E0] flex items-center justify-center p-1.5">
+          <div className="w-10 h-10 rounded-lg bg-[#0F182A] border border-[#1E2D4A] flex items-center justify-center p-1.5">
             <NexoraLogo className="w-full h-full" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-[#1A1A1A]">
-            Nexora <span className="text-[#1F6F5C]">AI</span>
+          <span className="text-xl font-bold tracking-tight text-white">
+            Nexora <span className="text-cyan-400">AI</span>
           </span>
         </Link>
-        <p className="text-xs text-[#52524E] mt-2">
+        <p className="text-xs text-slate-400 mt-2">
           Create your candidate account
         </p>
       </div>
 
       {/* Registration Card */}
-      <div className="w-full max-w-md bg-white border border-[#E5E5E0] rounded-lg p-6 sm:p-8">
+      <div className="w-full max-w-md bg-[#0F182A] border border-[#1E2D4A] rounded-lg p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="Full Name"
             type="text"
-            theme="light"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Alex Morgan"
@@ -97,7 +96,6 @@ export const RegisterPage: React.FC = () => {
           <Input
             label="Email Address"
             type="email"
-            theme="light"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.com"
@@ -108,7 +106,6 @@ export const RegisterPage: React.FC = () => {
           <Input
             label="Target Career Role"
             type="text"
-            theme="light"
             value={targetRole}
             onChange={(e) => setTargetRole(e.target.value)}
             placeholder="e.g. Senior Full-Stack Engineer"
@@ -118,7 +115,6 @@ export const RegisterPage: React.FC = () => {
           <Input
             label="Password"
             type="password"
-            theme="light"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Minimum 8 characters"
@@ -129,7 +125,6 @@ export const RegisterPage: React.FC = () => {
           <Input
             label="Confirm Password"
             type="password"
-            theme="light"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter your password"
@@ -144,20 +139,20 @@ export const RegisterPage: React.FC = () => {
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
               required
-              className="mt-0.5 rounded bg-white border-[#E5E5E0] text-[#1F6F5C] focus:ring-[#1F6F5C]/20"
+              className="mt-0.5 rounded bg-[#070B14] border-[#1E2D4A] text-cyan-500 focus:ring-cyan-500/20"
             />
-            <label htmlFor="terms" className="text-xs text-[#52524E] leading-relaxed">
+            <label htmlFor="terms" className="text-xs text-slate-400 leading-relaxed">
               I am at least 18 years old, accept the{' '}
               <Link
                 to="/terms-and-conditions"
-                className="text-[#1F6F5C] hover:underline font-medium"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
               >
                 Terms &amp; Conditions
               </Link>
               , and acknowledge that I have read the{' '}
               <Link
                 to="/privacy-policy"
-                className="text-[#1F6F5C] hover:underline font-medium"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
               >
                 Privacy Policy
               </Link>
@@ -166,7 +161,7 @@ export const RegisterPage: React.FC = () => {
           </div>
 
           {error && (
-            <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium">
               {error}
             </div>
           )}
@@ -174,7 +169,6 @@ export const RegisterPage: React.FC = () => {
           <Button
             type="submit"
             variant="primary"
-            theme="light"
             className="w-full mt-2"
             loading={loading}
             icon={<ArrowRight className="w-4 h-4" />}
@@ -184,9 +178,9 @@ export const RegisterPage: React.FC = () => {
           </Button>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-[#E5E5E0] text-center text-xs text-[#52524E]">
+        <div className="mt-6 pt-6 border-t border-[#1A2946] text-center text-xs text-slate-400">
           <span>Already registered? </span>
-          <Link to="/login" className="text-[#1F6F5C] hover:underline font-semibold">
+          <Link to="/login" className="text-cyan-400 hover:text-cyan-300 font-semibold">
             Sign In Here
           </Link>
         </div>
