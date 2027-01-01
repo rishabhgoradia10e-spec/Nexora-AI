@@ -593,7 +593,8 @@ export class ApiService {
     fallbackError: string
   ): Promise<T> {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 90000)
+    // Wait longer than 3 backend attempts x 60s + 2s + 4s backoff (~186s)
+    const timeoutId = setTimeout(() => controller.abort(), 200000)
     try {
       const response = await fetch(`${API_BASE_URL}${path}`, {
         method: 'POST',
@@ -605,19 +606,31 @@ export class ApiService {
       if (!response.ok) {
         const message = await parseErrorMessage(response, fallbackError)
         const retryAfter = response.headers.get('Retry-After')
-        if (response.status === 429 && retryAfter && !message.includes(retryAfter)) {
-          throw new Error(`${message} (Retry in ${retryAfter}s)`)
+        if (response.status === 429) {
+          return Promise.reject(
+            new Error(
+              retryAfter && !message.includes(retryAfter)
+                ? `${message} (Retry in ${retryAfter}s)`
+                : message || 'AI limit reached. Please wait a moment and try again.'
+            )
+          )
+        }
+        if (response.status === 504 || response.status === 408) {
+          throw new Error(message || 'AI request timed out. Please try again.')
+        }
+        if ([500, 502, 503].includes(response.status)) {
+          throw new Error(message || 'AI service is temporarily busy. Please try again in a moment.')
         }
         throw new Error(message)
       }
       return response.json()
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new Error('AI generation timed out waiting for the server. Please try again in a moment.')
+        throw new Error('AI request timed out waiting for the server. Please try again.')
       }
       if (err instanceof TypeError) {
         throw new Error(
-          'Unable to reach the AI service (the backend may be waking up or the connection was interrupted). Please wait a few seconds and try again.'
+          'AI service is temporarily unreachable or waking up. Please wait a few seconds and try again.'
         )
       }
       throw err
@@ -776,8 +789,8 @@ export class ApiService {
             typeof parsed?.detail === 'string'
               ? parsed.detail
               : typeof parsed?.error?.message === 'string'
-              ? parsed.error.message
-              : 'Failed to upload and analyze resume.'
+                ? parsed.error.message
+                : 'Failed to upload and analyze resume.'
           reject(new Error(detail))
         } catch {
           reject(new Error(`Upload failed with HTTP status ${xhr.status}.`))

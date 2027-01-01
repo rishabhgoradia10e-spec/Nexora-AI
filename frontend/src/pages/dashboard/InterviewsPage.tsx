@@ -209,11 +209,11 @@ export const InterviewsPage: React.FC = () => {
           variant="primary"
           size="md"
           loading={generating}
-          disabled={!selectedJobId || !aiStatus?.ai_configured}
+          disabled={generating || !selectedJobId || !aiStatus?.ai_configured}
           icon={<Sparkles className="w-4 h-4" />}
           onClick={handleGenerate}
         >
-          Generate Prep Session
+          {generating ? 'Generating...' : 'Generate Prep Session'}
         </Button>
       </Card>
 
@@ -237,11 +237,10 @@ export const InterviewsPage: React.FC = () => {
               <div
                 key={s.id}
                 onClick={() => setActiveId(s.id)}
-                className={`p-4 rounded-2xl border cursor-pointer transition-colors space-y-1 ${
-                  activeSession?.id === s.id
-                    ? 'bg-[#142038] border-cyan-500/60'
-                    : 'bg-[#0F182A] border-[#1E2D4A] hover:border-cyan-500/30'
-                }`}
+                className={`p-4 rounded-2xl border cursor-pointer transition-colors space-y-1 ${activeSession?.id === s.id
+                  ? 'bg-[#142038] border-cyan-500/60'
+                  : 'bg-[#0F182A] border-[#1E2D4A] hover:border-cyan-500/30'
+                  }`}
               >
                 <h4 className="text-sm font-bold text-white truncate">{s.job_title}</h4>
                 <p className="text-xs text-slate-400 truncate">{s.company}</p>

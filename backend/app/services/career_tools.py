@@ -158,16 +158,16 @@ async def generate_cover_letter_for_user(
         "Do NOT invent qualifications, employers, metrics, or years of experience."
     )
     prompt = (
-        f"Candidate Skills: {', '.join(skills)}\n"
+        f"Candidate Skills: {', '.join(skills[:15])}\n"
         f"Candidate Experience Level: {resume.detected_level}"
         + (f" ({resume.experience_years} years)" if resume.experience_years is not None else "")
-        + f"\nCandidate Resume Text:\n{_compact_text(resume.extracted_text, 2800)}\n\n"
+        + f"\nCandidate Resume Text:\n{_compact_text(resume.extracted_text, 1800)}\n\n"
         f"Target Role: {job.title}\n"
         f"Company: {job.company}\n"
         f"Location: {job.location}\n"
-        f"Job Requirements: {', '.join(job.requirements or [])}\n"
-        f"Job Description:\n{_compact_text(job.description, 2000)}\n\n"
-        "Write a tailored 3-4 paragraph cover letter grounded strictly in the resume above."
+        f"Job Requirements: {', '.join((job.requirements or [])[:12])}\n"
+        f"Job Description:\n{_compact_text(job.description, 1200)}\n\n"
+        "Write a concise 3-paragraph cover letter grounded strictly in the resume above."
     )
 
     async with _get_user_lock(user_id):
@@ -178,7 +178,7 @@ async def generate_cover_letter_for_user(
                 prompt=prompt,
                 system_instruction=system_instruction,
                 temperature=0.3,
-                max_tokens=1000,
+                max_tokens=700,
             )
         except AIProviderError as exc:
             _record_user_cooldown(user_id, exc)
@@ -264,13 +264,13 @@ async def generate_interview_prep_for_user(
         "and do not invent experience."
     )
     prompt = (
-        f"Candidate Skills: {', '.join(skills)}\n"
-        f"Resume Text:\n{_compact_text(resume.extracted_text, 1800)}\n\n"
+        f"Candidate Skills: {', '.join(skills[:15])}\n"
+        f"Resume Text:\n{_compact_text(resume.extracted_text, 1400)}\n\n"
         f"Target Role: {job.title} at {job.company}\n"
         f"Experience Level: {job.experience_level}\n"
-        f"Requirements: {', '.join(job.requirements or [])}\n"
-        f"Job Description:\n{_compact_text(job.description, 1200)}\n\n"
-        "Generate 3 technical questions, 2 HR/behavioral questions (each with a concise 2-3 sentence suggested answer), and 4 brief preparation tips in JSON."
+        f"Requirements: {', '.join((job.requirements or [])[:12])}\n"
+        f"Job Description:\n{_compact_text(job.description, 1000)}\n\n"
+        "Generate 3 technical questions, 2 HR/behavioral questions (each with a concise 2-sentence suggested answer), and 3 brief preparation tips in JSON."
     )
 
     async with _get_user_lock(user_id):
@@ -281,7 +281,7 @@ async def generate_interview_prep_for_user(
                 prompt=prompt,
                 system_instruction=system_instruction,
                 temperature=0.3,
-                max_tokens=900,
+                max_tokens=800,
                 response_mime_type="application/json",
             )
         except AIProviderError as exc:

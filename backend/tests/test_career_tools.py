@@ -498,7 +498,7 @@ def test_gemini_transient_timeout_recovers_and_persistent_timeout_returns_504(
     monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
     monkeypatch.setattr(settings, "AI_MODEL", "")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "timeout-test-gemini-key")
-    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_DELAYS", (0.0, 0.0))
 
     class _FakeOkResp:
         def raise_for_status(self):
@@ -584,7 +584,7 @@ def test_gemini_intermittent_429_recovers_and_25_disables_thinking(
     monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
     monkeypatch.setattr(settings, "AI_MODEL", "gemini-2.5-flash")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "rate-limit-test-key")
-    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_DELAYS", (0.0, 0.0))
 
     class _Fake429Resp:
         status_code = 429
@@ -673,11 +673,11 @@ def test_quota_exhaustion_cooldown_network_error_and_configured_fallback(
     created_emails.append(email)
 
     monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
-    monkeypatch.setattr(settings, "AI_MODEL", "gemini-2.0-flash")
+    monkeypatch.setattr(settings, "AI_MODEL", "gemini-3.5-flash-lite")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "quota-gemini-key")
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
-    monkeypatch.setattr(llm_provider, "LLM_RETRY_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(llm_provider, "LLM_RETRY_DELAYS", (0.0, 0.0))
     career_tools_service._USER_COOLDOWN_UNTIL.clear()
 
     class _FakeQuota429Resp:
@@ -763,7 +763,7 @@ def test_quota_exhaustion_cooldown_network_error_and_configured_fallback(
         assert first_err.status_code == 429
         assert calls["gemini"] == 1
         assert calls["openai"] == 0
-        assert "quota exhausted" in first_err.text.lower()
+        assert "limit reached" in first_err.text.lower()
         assert first_err.headers.get("retry-after") is not None
         assert "quota-gemini-key" not in first_err.text
 
@@ -791,5 +791,161 @@ def test_quota_exhaustion_cooldown_network_error_and_configured_fallback(
         monkeypatch.setattr(httpx.AsyncClient, "post", fake_connect_error)
         net_err = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
         assert net_err.status_code == 502
-        assert "unable to connect" in net_err.text.lower()
+        assert "unreachable" in net_err.text.lower()
         assert "quota-gemini-key" not in net_err.text
+
+
+def test_gemini_three_attempts_increasing_delay_and_busy_messages(
+    monkeypatch, cleanup_test_records
+):
+    import httpx
+    from backend.app.ai import llm_provider
+
+    created_emails, created_job_ids = cleanup_test_records
+    email = _unique_email("gemini-3try")
+    created_emails.append(email)
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "three-try-secret-key")
+
+    sleep_calls: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr(llm_provider.asyncio, "sleep", fake_sleep)
+
+    class _FakeStatusResp:
+        def __init__(self, code: int, msg: str):
+            self.status_code = code
+            self.headers = {}
+            self.text = json.dumps({"error": {"code": code, "message": msg}})
+            self._msg = msg
+
+        def json(self):
+            return {"error": {"code": self.status_code, "message": self._msg}}
+
+        def raise_for_status(self):
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com")
+            raise httpx.HTTPStatusError(
+                str(self.status_code),
+                request=req,
+                response=httpx.Response(self.status_code, request=req, text=self.text),
+            )
+
+    class _FakeOkPrepResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "technical_questions": [
+                                                {
+                                                    "question": "Explain PostgreSQL indexing.",
+                                                    "suggested_answer": "Use B-tree indexes on filtered columns.",
+                                                }
+                                            ],
+                                            "hr_questions": [
+                                                {
+                                                    "question": "Tell me about a project.",
+                                                    "suggested_answer": "Built Nexora AI.",
+                                                }
+                                            ],
+                                            "preparation_tips": ["Review FastAPI async endpoints."],
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    attempts = {"count": 0, "urls": []}
+
+    async def fake_503_then_500_then_ok(self, url, headers=None, json=None, **kwargs):
+        attempts["count"] += 1
+        attempts["urls"].append(url)
+        if attempts["count"] == 1:
+            return _FakeStatusResp(503, "Service temporarily overloaded")
+        if attempts["count"] == 2:
+            return _FakeStatusResp(500, "Internal transient error")
+        return _FakeOkPrepResp()
+
+    with _register_client(email, "Three Try Tester") as client:
+        upload = client.post(
+            f"{MATCH_PREFIX}/resume",
+            files={
+                "file": (
+                    "resume.docx",
+                    _build_docx_bytes("Backend Engineer with Python, FastAPI, PostgreSQL"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+
+        job_resp = client.post(
+            JOBS_PREFIX,
+            json={
+                "title": "Backend Engineer",
+                "company": "RetryLabs",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "workplace_type": "Remote",
+                "experience_level": "Senior",
+                "description": "Python and PostgreSQL.",
+                "requirements": ["Python", "PostgreSQL"],
+            },
+        )
+        assert job_resp.status_code == 201, job_resp.text
+        job_id = job_resp.json()["id"]
+        created_job_ids.append(job_id)
+
+        # 503 -> wait 2.0s -> 500 -> wait 4.0s -> 200 OK using gemini-3.5-flash-lite
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_503_then_500_then_ok)
+        ok_prep = client.post(f"{TOOLS_PREFIX}/interviews/generate", json={"job_id": job_id})
+        assert ok_prep.status_code == 201, ok_prep.text
+        assert attempts["count"] == 3
+        assert sleep_calls == [2.0, 4.0]
+        assert llm_provider.DEFAULT_GEMINI_MODEL in attempts["urls"][0]
+
+        # 400 Bad Request must NOT retry (1 attempt only)
+        attempts["count"] = 0
+        sleep_calls.clear()
+
+        async def fake_400(self, url, headers=None, json=None, **kwargs):
+            attempts["count"] += 1
+            return _FakeStatusResp(400, "Invalid prompt payload")
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_400)
+        bad_req = client.post(f"{TOOLS_PREFIX}/cover-letters/generate", json={"job_id": job_id})
+        assert bad_req.status_code == 502
+        assert attempts["count"] == 1
+        assert sleep_calls == []
+
+        # Persistent 503 across all 3 attempts returns clear "temporarily busy" message
+        attempts["count"] = 0
+        sleep_calls.clear()
+
+        async def fake_always_503(self, url, headers=None, json=None, **kwargs):
+            attempts["count"] += 1
+            return _FakeStatusResp(503, "Model overloaded")
+
+        monkeypatch.setattr(httpx.AsyncClient, "post", fake_always_503)
+        busy_resp = client.post(f"{TOOLS_PREFIX}/interviews/generate", json={"job_id": job_id})
+        assert busy_resp.status_code == 503
+        assert attempts["count"] == 3
+        assert sleep_calls == [2.0, 4.0]
+        assert "temporarily busy" in busy_resp.text.lower()
+        assert "three-try-secret-key" not in busy_resp.text

@@ -205,11 +205,11 @@ export const CoverLettersPage: React.FC = () => {
           variant="primary"
           size="md"
           loading={generating}
-          disabled={!selectedJobId || !aiStatus?.ai_configured}
+          disabled={generating || !selectedJobId || !aiStatus?.ai_configured}
           icon={<Sparkles className="w-4 h-4" />}
           onClick={() => handleGenerate()}
         >
-          Generate Cover Letter
+          {generating ? 'Generating...' : 'Generate Cover Letter'}
         </Button>
       </Card>
 
@@ -233,11 +233,10 @@ export const CoverLettersPage: React.FC = () => {
               <div
                 key={letter.id}
                 onClick={() => setActiveId(letter.id)}
-                className={`p-4 rounded-2xl border cursor-pointer transition-colors space-y-1.5 ${
-                  activeLetter?.id === letter.id
-                    ? 'bg-[#142038] border-cyan-500/60'
-                    : 'bg-[#0F182A] border-[#1E2D4A] hover:border-cyan-500/30'
-                }`}
+                className={`p-4 rounded-2xl border cursor-pointer transition-colors space-y-1.5 ${activeLetter?.id === letter.id
+                  ? 'bg-[#142038] border-cyan-500/60'
+                  : 'bg-[#0F182A] border-[#1E2D4A] hover:border-cyan-500/30'
+                  }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
