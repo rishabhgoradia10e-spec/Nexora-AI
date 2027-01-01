@@ -1,188 +1,206 @@
-import React from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
-  Sparkles,
   ArrowRight,
   FileText,
   Search,
-  Video,
+  MessageSquare,
   BarChart3,
   CheckCircle2,
-  Zap,
 } from 'lucide-react'
 import { Navbar } from '../components/layout/Navbar'
 import { Footer } from '../components/layout/Footer'
 import { Button } from '../components/common/Button'
-import { Badge } from '../components/common/Badge'
 import { HealthIndicator } from '../components/common/HealthIndicator'
 
 export const LandingPage: React.FC = () => {
+  const location = useLocation()
+
+  useEffect(() => {
+    if (!location.hash) return
+    const target = document.getElementById(location.hash.slice(1))
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [location.hash])
+
   const features = [
     {
       icon: FileText,
-      title: 'AI Resume Optimization',
+      title: 'Resume ATS Analysis',
       description:
-        'Intelligent ATS score analysis, real-time keyword gap detection, and impactful quantifiable bullet-point enhancement.',
-      badge: '94% ATS Rate',
+        'Check formatting, section structure, measurable bullet points, and keyword alignment against job descriptions.',
     },
     {
       icon: Search,
-      title: 'Predictive Job Matching',
+      title: 'Job Discovery & Matching',
       description:
-        'Proprietary semantic matching vector engine pairing your unique skill graph with top engineering and product roles.',
-      badge: 'Semantic Vector AI',
+        'Compare your extracted skills against saved and synced job listings with clear matched and missing skills.',
     },
     {
-      icon: Video,
-      title: 'AI Mock Interview Studio',
+      icon: MessageSquare,
+      title: 'Cover Letters & Interview Prep',
       description:
-        'Interactive behavioral and system design question simulator with instant feedback, scoring, and response structure tips.',
-      badge: 'Real-time Simulator',
+        'Draft role-specific cover letters and practice technical and behavioral interview questions grounded in your resume.',
     },
     {
       icon: BarChart3,
-      title: 'Career Market Analytics',
+      title: 'Application Pipeline Tracking',
       description:
-        'Live salary benchmarks, skill demand velocity indexing, and conversion funnel analytics across your application pipeline.',
-      badge: 'Market Telemetry',
+        'Organize applications across Wishlist, Applied, Assessment, Interview, and Offer stages with follow-up reminders.',
     },
   ]
 
   const workflowSteps = [
     {
       step: '01',
-      title: 'Profile & Resume Ingestion',
-      desc: 'Upload your existing resume. The system extracts hard skills, projects, and career trajectory.',
+      title: 'Upload your resume',
+      desc: 'Add a PDF, DOCX, or TXT resume to extract skills, experience level, and ATS feedback.',
     },
     {
       step: '02',
-      title: 'AI Compatibility Engine',
-      desc: 'Cross-reference against thousands of active high-signal roles with granular skill compatibility scores.',
+      title: 'Review matching jobs',
+      desc: 'See ranked job matches with exact matched skills and skill gaps you can review or edit.',
     },
     {
       step: '03',
-      title: 'Interview Preparation',
-      desc: 'Simulate company-specific questions with AI feedback before stepping into recruiter or technical rounds.',
+      title: 'Prepare your application',
+      desc: 'Generate a tailored cover letter and interview prep notes for roles you want to apply to.',
     },
     {
       step: '04',
-      title: 'Pipeline Management',
-      desc: 'Track every application, schedule follow-ups, and negotiate offers with data-driven salary intelligence.',
+      title: 'Track every stage',
+      desc: 'Save jobs, update application statuses, and stay on top of follow-up and interview dates.',
     },
   ]
 
   return (
-    <div className="min-h-screen bg-[#0B1220] text-slate-100 flex flex-col selection:bg-cyan-500 selection:text-slate-950">
+    <div className="min-h-screen bg-[#FAFAF8] text-[#1A1A1A] flex flex-col">
       <Navbar />
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28 overflow-hidden">
-          {/* Subtle Ambient Radial Glows */}
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
-          <div className="absolute top-1/3 right-10 w-[350px] h-[350px] bg-sky-500/10 rounded-full blur-[100px] pointer-events-none" />
+        <section className="py-12 sm:py-20 border-b border-[#E5E5E0]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            {/* Left Copy */}
+            <div className="lg:col-span-6 text-left space-y-5">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#1A1A1A] leading-tight">
+                Find jobs that match your resume
+              </h1>
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-            {/* Top Pill */}
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-[#0F182A] border border-cyan-500/30 text-cyan-300 text-xs font-semibold mb-6">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Nexora AI 2.0 &bull; Enterprise Career Orchestration</span>
+              <p className="text-base sm:text-lg text-[#4A4A45] leading-relaxed max-w-xl">
+                Upload your resume to get clear ATS feedback, compare your skills against open
+                roles, track applications, and prepare for interviews in one place.
+              </p>
+
+              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <Link to="/register">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    theme="light"
+                    icon={<ArrowRight className="w-4 h-4" />}
+                    iconPosition="right"
+                    className="w-full sm:w-auto"
+                  >
+                    Get started
+                  </Button>
+                </Link>
+                <Link to="/login">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    theme="light"
+                    className="w-full sm:w-auto"
+                  >
+                    Sign in
+                  </Button>
+                </Link>
+              </div>
             </div>
 
-            {/* Main Headline */}
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white max-w-5xl mx-auto leading-[1.1]">
-              Navigate Your Career With{' '}
-              <span className="cyan-gradient-text">Unfair Intelligence</span>
-            </h1>
+            {/* Right Dashboard Preview */}
+            <div className="lg:col-span-6">
+              <div className="bg-white border border-[#E5E5E0] rounded-lg p-5 space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E0]">
+                  <span className="text-xs font-semibold text-[#1A1A1A]">
+                    Candidate Workspace Preview
+                  </span>
+                  <span className="text-[11px] font-mono text-[#1F6F5C]">
+                    ATS + Job Matching
+                  </span>
+                </div>
 
-            {/* Subtitle */}
-            <p className="mt-6 text-base sm:text-lg lg:text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
-              The modern AI career operating system. Optimize your resume for ATS systems, uncover predictive job matches, simulate high-stakes interviews, and accelerate your path to tier-one offers.
-            </p>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-md bg-[#FAFAF8] border border-[#E5E5E0]">
+                    <div className="text-[11px] text-[#52524E]">ATS Score</div>
+                    <div className="text-xl font-bold text-[#1F6F5C] mt-0.5">86 / 100</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-[#FAFAF8] border border-[#E5E5E0]">
+                    <div className="text-[11px] text-[#52524E]">Matched Roles</div>
+                    <div className="text-xl font-bold text-[#1A1A1A] mt-0.5">14</div>
+                  </div>
+                  <div className="p-3 rounded-md bg-[#FAFAF8] border border-[#E5E5E0]">
+                    <div className="text-[11px] text-[#52524E]">Interviews</div>
+                    <div className="text-xl font-bold text-[#1A1A1A] mt-0.5">3</div>
+                  </div>
+                </div>
 
-            {/* CTA Buttons */}
-            <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link to="/dashboard">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  icon={<ArrowRight className="w-5 h-5" />}
-                  iconPosition="right"
-                  className="w-full sm:w-auto"
-                >
-                  Explore Interactive Platform
-                </Button>
-              </Link>
-              <Link to="/login">
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  className="w-full sm:w-auto"
-                >
-                  Candidate Sign In
-                </Button>
-              </Link>
-            </div>
+                <div className="space-y-2">
+                  <div className="p-3 rounded-md border border-[#E5E5E0] flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-semibold text-[#1A1A1A]">
+                        Backend Software Engineer
+                      </div>
+                      <div className="text-[11px] text-[#52524E]">
+                        Remote &bull; Python, FastAPI, PostgreSQL
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-[#1F6F5C]">92% match</span>
+                  </div>
 
-            {/* Metric Highlights */}
-            <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-8 border-t border-[#1A2946]/80 text-left">
-              <div className="p-4 rounded-xl bg-[#0F182A]/60 border border-[#1E2D4A]">
-                <div className="text-2xl sm:text-3xl font-extrabold text-cyan-400">94.2%</div>
-                <div className="text-xs text-slate-400 mt-1">ATS Screen Pass Rate</div>
-              </div>
-              <div className="p-4 rounded-xl bg-[#0F182A]/60 border border-[#1E2D4A]">
-                <div className="text-2xl sm:text-3xl font-extrabold text-sky-400">3.4x</div>
-                <div className="text-xs text-slate-400 mt-1">Faster Interview Callbacks</div>
-              </div>
-              <div className="p-4 rounded-xl bg-[#0F182A]/60 border border-[#1E2D4A]">
-                <div className="text-2xl sm:text-3xl font-extrabold text-white">150k+</div>
-                <div className="text-xs text-slate-400 mt-1">Verified Tech Salary Data</div>
-              </div>
-              <div className="p-4 rounded-xl bg-[#0F182A]/60 border border-[#1E2D4A]">
-                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">+$24k</div>
-                <div className="text-xs text-slate-400 mt-1">Avg Compensation Uplift</div>
+                  <div className="p-3 rounded-md border border-[#E5E5E0] flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-semibold text-[#1A1A1A]">
+                        Full-Stack Developer
+                      </div>
+                      <div className="text-[11px] text-[#52524E]">
+                        Hybrid &bull; React, TypeScript, SQL
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-[#1F6F5C]">85% match</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Live Backend Connection Diagnostic Banner */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-          <div className="bg-[#0F182A] border border-[#1E2D4A] rounded-2xl p-6 shadow-card-subtle flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-48 h-48 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="flex items-center space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-cyan-950/70 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-glow-cyan-sm">
-                <Zap className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h3 className="text-base font-bold text-white">Live Backend Connection</h3>
-                  <Badge variant="cyan" size="sm" dot>Phase 1 & 2 Integrated</Badge>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">
-                  Connected to Python + FastAPI backend at <code className="text-cyan-300 font-mono">https://nexora-ai-hhdg.onrender.com/api/v1/health</code>
-                </p>
-              </div>
+        {/* Intelligence Engine / Service Status Section */}
+        <section id="architecture" className="scroll-mt-20 py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="bg-white border border-[#E5E5E0] rounded-lg p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#1A1A1A]">
+                Intelligence Engine &amp; Service Status
+              </h2>
+              <p className="text-xs text-[#52524E] mt-1">
+                Deterministic ATS scoring, local skill matching, and live database-backed job tracking.
+              </p>
             </div>
-
-            <div className="flex items-center space-x-3 w-full md:w-auto justify-end">
-              <HealthIndicator compact={false} />
+            <div className="w-full md:w-auto">
+              <HealthIndicator compact={false} theme="light" />
             </div>
           </div>
         </section>
 
         {/* Feature Capabilities Grid */}
-        <section id="features" className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <span className="text-xs font-semibold text-cyan-400 uppercase tracking-widest font-mono">
-              Intelligence Modules
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white mt-2">
-              Engineered for Serious Career Growth
+        <section id="features" className="scroll-mt-20 py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl mb-10">
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#1A1A1A]">
+              What you can do
             </h2>
-            <p className="text-sm sm:text-base text-slate-400 mt-3">
-              Every tool is purpose-built to eliminate recruiter friction and maximize your market leverage.
+            <p className="text-sm sm:text-base text-[#52524E] mt-2">
+              Practical tools built around your actual resume and target job descriptions.
             </p>
           </div>
 
@@ -192,28 +210,30 @@ export const LandingPage: React.FC = () => {
               return (
                 <div
                   key={f.title}
-                  className="bg-[#0F182A] border border-[#1A2946] hover:border-cyan-500/40 rounded-2xl p-6 sm:p-8 shadow-card-subtle transition-all duration-300 hover:shadow-glow-cyan-sm group flex flex-col justify-between"
+                  className="bg-white border border-[#E5E5E0] rounded-lg p-6 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="w-12 h-12 rounded-xl bg-[#142038] border border-[#1E2D4A] flex items-center justify-center text-cyan-400 group-hover:text-cyan-300 transition-colors">
-                        <Icon className="w-6 h-6" />
-                      </div>
-                      <Badge variant="cyan" size="sm">{f.badge}</Badge>
+                    <div className="w-10 h-10 rounded-md bg-[#FAFAF8] border border-[#E5E5E0] flex items-center justify-center text-[#1F6F5C] mb-4">
+                      <Icon className="w-5 h-5" />
                     </div>
 
-                    <h3 className="text-xl font-bold text-white group-hover:text-cyan-300 transition-colors">
+                    <h3 className="text-lg font-semibold text-[#1A1A1A]">
                       {f.title}
                     </h3>
 
-                    <p className="text-sm text-slate-400 leading-relaxed mt-2.5">
+                    <p className="text-sm text-[#52524E] leading-relaxed mt-2">
                       {f.description}
                     </p>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-[#1A2946] flex items-center text-xs font-semibold text-cyan-400 group-hover:text-cyan-300">
-                    <span>Explore module in dashboard</span>
-                    <ArrowRight className="w-4 h-4 ml-1.5 group-hover:translate-x-1 transition-transform" />
+                  <div className="mt-5 pt-4 border-t border-[#E5E5E0]">
+                    <Link
+                      to="/dashboard"
+                      className="inline-flex items-center text-xs font-semibold text-[#1F6F5C] hover:underline"
+                    >
+                      <span>Open in dashboard</span>
+                      <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                    </Link>
                   </div>
                 </div>
               )
@@ -222,14 +242,11 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Workflow: How Nexora AI Works */}
-        <section id="workflow" className="py-16 bg-[#070B14] border-y border-[#1A2946]">
+        <section id="workflow" className="scroll-mt-20 py-14 bg-white border-y border-[#E5E5E0]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center max-w-3xl mx-auto mb-12">
-              <span className="text-xs font-semibold text-cyan-400 uppercase tracking-widest font-mono">
-                Methodology
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white mt-2">
-                Four Steps from Application to Offer
+            <div className="max-w-2xl mb-10">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#1A1A1A]">
+                How it works
               </h2>
             </div>
 
@@ -237,18 +254,20 @@ export const LandingPage: React.FC = () => {
               {workflowSteps.map((step) => (
                 <div
                   key={step.step}
-                  className="bg-[#0F182A] border border-[#1A2946] rounded-2xl p-6 flex flex-col justify-between relative"
+                  className="bg-[#FAFAF8] border border-[#E5E5E0] rounded-lg p-5 flex flex-col justify-between"
                 >
                   <div>
-                    <span className="text-3xl font-extrabold text-cyan-400/40 font-mono">
-                      {step.step}
+                    <span className="text-xs font-mono font-semibold text-[#1F6F5C]">
+                      Step {step.step}
                     </span>
-                    <h3 className="text-base font-bold text-white mt-3">{step.title}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed mt-2">{step.desc}</p>
+                    <h3 className="text-base font-semibold text-[#1A1A1A] mt-2">
+                      {step.title}
+                    </h3>
+                    <p className="text-xs text-[#52524E] leading-relaxed mt-2">{step.desc}</p>
                   </div>
-                  <div className="mt-6 pt-3 border-t border-[#1A2946] flex items-center space-x-1.5 text-xs text-emerald-400">
+                  <div className="mt-4 pt-3 border-t border-[#E5E5E0] flex items-center space-x-1.5 text-xs text-[#1F6F5C]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Automated AI Step</span>
+                    <span>Ready in dashboard</span>
                   </div>
                 </div>
               ))}
@@ -256,28 +275,36 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Interactive CTA Banner */}
-        <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative rounded-3xl bg-gradient-to-tr from-[#0F182A] via-[#142038] to-[#0F182A] border border-cyan-500/30 p-8 sm:p-14 overflow-hidden shadow-glow-cyan text-center">
-            <div className="max-w-3xl mx-auto space-y-6 relative z-10">
-              <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-                Ready to Upgrade Your Career Trajectory?
+        {/* CTA Banner */}
+        <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-lg bg-white border border-[#E5E5E0] p-8 sm:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="max-w-xl space-y-2">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#1A1A1A]">
+                Try it with your resume
               </h2>
-              <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                Join forward-thinking engineers and tech professionals using Nexora AI to secure high-compensation roles with confidence.
+              <p className="text-sm sm:text-base text-[#52524E]">
+                Create a free account to analyze your resume, match with open roles, and track your
+                applications.
               </p>
-              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-                <Link to="/dashboard">
-                  <Button variant="primary" size="lg" icon={<ArrowRight className="w-5 h-5" />} iconPosition="right">
-                    Launch Platform Dashboard
-                  </Button>
-                </Link>
-                <Link to="/register">
-                  <Button variant="secondary" size="lg">
-                    Create Free Candidate Profile
-                  </Button>
-                </Link>
-              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+              <Link to="/register">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  theme="light"
+                  icon={<ArrowRight className="w-4 h-4" />}
+                  iconPosition="right"
+                  className="w-full sm:w-auto"
+                >
+                  Get started
+                </Button>
+              </Link>
+              <Link to="/login">
+                <Button variant="secondary" size="lg" theme="light" className="w-full sm:w-auto">
+                  Sign in
+                </Button>
+              </Link>
             </div>
           </div>
         </section>

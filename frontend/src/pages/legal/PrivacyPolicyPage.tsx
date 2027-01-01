@@ -359,19 +359,19 @@ const PRIVACY_SECTIONS: LegalSection[] = [
     id: 'contact',
     title: '17. Contact Information and Grievance Redressal',
     content: (
-      <div className="p-4 rounded-xl bg-[#070B14] border border-[#1E2D4A] space-y-1.5 text-xs">
+      <div className="p-4 rounded-lg bg-[#FAFAF8] border border-[#E5E5E0] space-y-1.5 text-xs">
         <p>
-          <strong className="text-white">Platform Operator:</strong> Rishabh (Individual Operator)
+          <strong className="text-[#1A1A1A]">Platform Operator:</strong> Rishabh (Individual Operator)
         </p>
         <p>
-          <strong className="text-white">Privacy &amp; Support Email:</strong>{' '}
-          <a href="mailto:r0809527@gmail.com" className="text-cyan-400 hover:text-cyan-300 underline">
+          <strong className="text-[#1A1A1A]">Privacy &amp; Support Email:</strong>{' '}
+          <a href="mailto:r0809527@gmail.com" className="text-[#1F6F5C] hover:underline">
             r0809527@gmail.com
           </a>
         </p>
         <p>
-          <strong className="text-white">Grievance Contact:</strong> Rishabh (Individual Operator —{' '}
-          <a href="mailto:r0809527@gmail.com" className="text-cyan-400 hover:text-cyan-300 underline">
+          <strong className="text-[#1A1A1A]">Grievance Contact:</strong> Rishabh (Individual Operator —{' '}
+          <a href="mailto:r0809527@gmail.com" className="text-[#1F6F5C] hover:underline">
             r0809527@gmail.com
           </a>
           )
